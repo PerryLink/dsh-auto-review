@@ -30,15 +30,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run typecheck
-      - name: Typecheck (published line)
-        run: pnpm run typecheck:ci
-      - run: pnpm test
-      - run: pnpm run test:coverage
-      - run: pnpm run lint
-      - run: pnpm run check:readmes
-      - run: pnpm run build
-      - run: pnpm run verify:self-contained
+      - run: pnpm run check
       # Pack once, then prove the SHIPPED artifact installs and loads: the
       # tarball (not the checkout) is what users and dsh profiles consume.
       - run: pnpm pack --pack-destination out
@@ -48,12 +40,3 @@ jobs:
           name: tarball-node${{ matrix.node-version }}
           path: out/*.tgz
           if-no-files-found: error
-
-  host-compat:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: node scripts/check-host-versions.mjs
