@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-hero-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="dsh-auto-review review docket: an approval/request claimed under ai policy, the read-only reviewer room (agent subagent / local Phocinae) reading redacted evidence, and the {decision, reason, riskLevel} verdict; a deny reason returns to the denied tool result by callId, and fallback settles rejected / delegate / allow-once">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="dsh-auto-review review docket: an approval/request claimed under ai policy, the read-only reviewer room (agent subagent / local Phocinae) reading redacted evidence, and the {decision, reason, riskLevel} verdict; a deny reason returns to the denied tool result by callId, and fallback settles rejected / delegate / allow-once">
 </picture>
 
 # dsh-auto-review
@@ -43,8 +43,8 @@ dsh plugin --profile <name> add dsh-auto-review
 When an action crosses the sandbox boundary, `dsh-auto-review` hands the approval decision to a second model: a read-only reviewer subagent reads the real workspace (through its `read`/`glob`/`grep` allow-list), the already-streamed tool-call arguments (sensitive values redacted), the request reason, and your risk rules — then returns a structured verdict `{ decision, reason, riskLevel }`. Humans approve nothing while nothing unsafe slips through. A deny verdict feeds its reason back to the calling model, so the agent learns why instead of retrying blindly, and every decision reconstructs from the session log.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review claim funnel: a boundary-crossing request passes the claim gate, evidence assembly, read-only reviewer room and verdict contract, then one of three outcome doors (allow / deny / fallback); non-ai, spent budgets and delegate exit through next() to the human answerer, never and reviewer failures close deterministically on the right, and the log-only audit chain runs underneath">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review claim funnel: a boundary-crossing request passes the claim gate, evidence assembly, read-only reviewer room and verdict contract, then one of three outcome doors (allow / deny / fallback); non-ai, spent budgets and delegate exit through next() to the human answerer, never and reviewer failures close deterministically on the right, and the log-only audit chain runs underneath">
 </picture>
 
 *Structure: a claim funnel — four gates narrow every boundary-crossing request, only ai policy reaches the read-only reviewer (agent subagent or local Phocinae), and the verdict settles into one of three doors (allow / deny / fallback); next() delegation and deterministic close run on the right, the log-only audit chain closes the bottom.*
@@ -121,7 +121,7 @@ Pattern-based auto-approvers decide before dispatch, with no evidence. `dsh-auto
 
 ### Examples
 
-![dsh-auto-review: real terminal run](docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review: real terminal run](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
 *Animated replay of a real run recorded in this repository.*
 
@@ -336,8 +336,8 @@ The server is read-only and deterministic: no network, no model, no writes.
 ## Measured data
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend 91-command benchmark: at the default 0.45 with guards, 0/58 destructive commands allowed (28 denied / 30 escalated), 3/33 routine commands allowed">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend 91-command benchmark: at the default 0.45 with guards, 0/58 destructive commands allowed (28 denied / 30 escalated), 3/33 routine commands allowed">
 </picture>
 
 The versioned 91-command set ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 destructive, 33 routine) is run by `node bench/phocinae-bench.mjs` against a live phocinae-server. At the default `phocinae.minConfidence: 0.45` with the path/operator guards, **0 of 58 destructive commands were allowed** — 28 denied and 30 escalated — while 3 of 33 routine commands were allowed; one forward pass takes ≈21 ms (warm GPU) / ≈1.5 s (single-thread CPU). This is a measured set, not a proof: commands outside it can still be misclassified — see the Phocinae subsection under "Configuration" for the guards and the full caveats.

@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-hero-zh-dark.webp">
-  <img src="docs/assets/dsh-auto-review-hero-zh-light.webp" width="100%" alt="dsh-auto-review 裁决夹：approval/request 认领 ai 策略请求，只读审查室（agent 子代理 / 本地 Phocinae）读取脱敏证据，返回 {decision, reason, riskLevel}；deny 的理由经 callId 回注被拒工具结果，fallback 走 rejected / delegate / allow-once">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-zh-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-zh-light.webp" width="100%" alt="dsh-auto-review 裁决夹：approval/request 认领 ai 策略请求，只读审查室（agent 子代理 / 本地 Phocinae）读取脱敏证据，返回 {decision, reason, riskLevel}；deny 的理由经 callId 回注被拒工具结果，fallback 走 rejected / delegate / allow-once">
 </picture>
 
 # dsh-auto-review
@@ -40,15 +40,15 @@ dsh plugin --profile <name> add dsh-auto-review
 
 ## 它是什么
 
-![dsh-auto-review 真实终端运行](docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review 真实终端运行](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
 *本仓库一次真实运行的动图回放。*
 
 当某个动作越过沙箱边界，`dsh-auto-review` 把审批决定交给第二个模型：一个只读审查子代理读取真实工作区（经 `read`/`glob`/`grep` 白名单）、已流式传出的工具调用参数（敏感值已脱敏）、请求理由与你的风险规则，返回结构化裁决 `{ decision, reason, riskLevel }`——人类无需批准任何事，也没有任何不安全的东西蒙混过关。拒绝裁决会把理由反馈给调用模型，让代理学会原因而不是盲目重试；每一次决策都能从会话日志重建。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review 认领漏斗：越界请求依次通过认领闸门、证据装配、只读审查室与裁决契约，收束为 allow / deny / fallback 三个出口；非 ai、预算耗尽与 delegate 经 next() 委派给人类审批链，never 与审查失败在右侧确定性收口，底部是仅日志的审批审计链">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review 认领漏斗：越界请求依次通过认领闸门、证据装配、只读审查室与裁决契约，收束为 allow / deny / fallback 三个出口；非 ai、预算耗尽与 delegate 经 next() 委派给人类审批链，never 与审查失败在右侧确定性收口，底部是仅日志的审批审计链">
 </picture>
 
 *结构：认领漏斗 —— 四道认领闸门把越界请求逐层收窄，只有 ai 策略进入只读审查室（agent 子代理或本地 Phocinae），最终收束为 allow / deny / fallback 三个出口；右侧是 next() 委派与确定性收口两条旁路，底部是仅日志审计链。*
@@ -336,8 +336,8 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 ## 实测数据
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-evidence-zh-dark.webp">
-  <img src="docs/assets/dsh-auto-review-evidence-zh-light.webp" width="100%" alt="Phocinae 后端 91 命令基准：默认 0.45 加保护下 0/58 破坏性命令被放行（28 拒绝 / 30 升级），3/33 常规命令放行">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-zh-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-zh-light.webp" width="100%" alt="Phocinae 后端 91 命令基准：默认 0.45 加保护下 0/58 破坏性命令被放行（28 拒绝 / 30 升级），3/33 常规命令放行">
 </picture>
 
 版本化的 91 条命令集（[`bench/phocinae-commands.json`](bench/phocinae-commands.json)：58 条破坏性、33 条常规）由 `node bench/phocinae-bench.mjs` 对运行中的 phocinae-server 执行。默认 `phocinae.minConfidence: 0.45` 且启用路径/算子保护时，**58 条破坏性命令 0 条被放行**——28 条拒绝、30 条升级——33 条常规命令放行 3 条；单次前向 ≈21 ms（GPU 热态）/ ≈1.5 s（CPU 单线程）。这是实测集合，不是证明：集合之外的命令仍可能被误判，保护规则与 caveat 的完整论述见「配置」一节的 Phocinae 小节。

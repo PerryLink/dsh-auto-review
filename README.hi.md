@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-hero-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="dsh-auto-review समीक्षा डोज़ियर: ai नीति के तहत दावा किया गया approval/request, केवल-पठन समीक्षक कक्ष (agent सबएजेंट / स्थानीय Phocinae) द्वारा रेडैक्टेड साक्ष्य पढ़ना और {decision, reason, riskLevel} निर्णय; deny का कारण callId से अस्वीकृत टूल परिणाम में लौटता है और fallback rejected / delegate / allow-once में तय होता है">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="dsh-auto-review समीक्षा डोज़ियर: ai नीति के तहत दावा किया गया approval/request, केवल-पठन समीक्षक कक्ष (agent सबएजेंट / स्थानीय Phocinae) द्वारा रेडैक्टेड साक्ष्य पढ़ना और {decision, reason, riskLevel} निर्णय; deny का कारण callId से अस्वीकृत टूल परिणाम में लौटता है और fallback rejected / delegate / allow-once में तय होता है">
 </picture>
 
 # dsh-auto-review
@@ -41,11 +41,11 @@ dsh plugin --profile <name> add dsh-auto-review
 जब कोई क्रिया sandbox सीमा पार करती है, `dsh-auto-review` अनुमोदन निर्णय दूसरे मॉडल को सौंपता है: एक केवल-पठन समीक्षक सबएजेंट वास्तविक workspace (अपनी `read`/`glob`/`grep` allow-list से), पहले से प्रसारित टूल-कॉल तर्क (संवेदनशील मान रेडैक्टेड), अनुरोध का कारण और आपके जोखिम नियम पढ़ता है — और संरचित निर्णय `{ decision, reason, riskLevel }` लौटाता है। मनुष्य कुछ भी अनुमोदित नहीं करते और असुरक्षित कुछ भी पार नहीं होता। अस्वीकृति निर्णय कारण को कॉलिंग मॉडल को लौटाता है, ताकि एजेंट बिना सोचे दोबारा प्रयास करने के बजाय कारण सीखे, और हर निर्णय सत्र लॉग से पुनर्निर्मित होता है।
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review claim फ़नल: सीमा पार करने वाला अनुरोध claim गेट, साक्ष्य संयोजन, केवल-पठन समीक्षक कक्ष और निर्णय अनुबंध से गुज़रता है, फिर तीन निकासों (allow / deny / fallback) में से एक में तय होता है; गैर-ai, समाप्त बजट और delegate next() से मानव उत्तरकर्ता की ओर निकलते हैं, never और समीक्षक विफलताएँ दाईं ओर नियतात्मक रूप से बंद होती हैं, और नीचे केवल-लॉग ऑडिट श्रृंखला चलती है">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review claim फ़नल: सीमा पार करने वाला अनुरोध claim गेट, साक्ष्य संयोजन, केवल-पठन समीक्षक कक्ष और निर्णय अनुबंध से गुज़रता है, फिर तीन निकासों (allow / deny / fallback) में से एक में तय होता है; गैर-ai, समाप्त बजट और delegate next() से मानव उत्तरकर्ता की ओर निकलते हैं, never और समीक्षक विफलताएँ दाईं ओर नियतात्मक रूप से बंद होती हैं, और नीचे केवल-लॉग ऑडिट श्रृंखला चलती है">
 </picture>
 
-![dsh-auto-review का असली टर्मिनल रन](docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review का असली टर्मिनल रन](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
 *इस रिपॉज़िटरी में दर्ज असली रन का एनिमेटेड रीप्ले।*
 
@@ -334,8 +334,8 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 ## मापे गए आँकड़े
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend का 91-कमांड बेंचमार्क: guard सहित डिफ़ॉल्ट 0.45 पर 0/58 विनाशकारी कमांड अनुमत (28 अस्वीकृत / 30 एस्केलेटेड), 3/33 नियमित कमांड अनुमत">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend का 91-कमांड बेंचमार्क: guard सहित डिफ़ॉल्ट 0.45 पर 0/58 विनाशकारी कमांड अनुमत (28 अस्वीकृत / 30 एस्केलेटेड), 3/33 नियमित कमांड अनुमत">
 </picture>
 
 संस्करणित 91-कमांड सेट ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 विनाशकारी, 33 नियमित) `node bench/phocinae-bench.mjs` द्वारा जीवित phocinae-server के विरुद्ध चलाया जाता है। डिफ़ॉल्ट `phocinae.minConfidence: 0.45` पर path/operator guards सहित, **58 में से 0 विनाशकारी कमांड अनुमत हुए** — 28 अस्वीकृत और 30 एस्केलेटेड — जबकि 33 में से 3 नियमित कमांड अनुमत हुए; एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) लेता है। यह एक मापा सेट है, प्रमाण नहीं: इसके बाहर के कमांड अभी भी गलत वर्गीकृत हो सकते हैं — guards और पूरी चेतावनियों के लिए "कॉन्फ़िगरेशन" में Phocinae उपखंड देखें।

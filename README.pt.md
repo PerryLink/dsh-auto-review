@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-hero-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="Dossiê de revisão do dsh-auto-review: uma approval/request reivindicada com política ai, a sala de revisão somente-leitura (subagente agent / Phocinae local) lendo evidência redigida e o veredito {decision, reason, riskLevel}; o motivo de um deny volta ao resultado da ferramenta negada por callId, e o fallback resolve em rejected / delegate / allow-once">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="Dossiê de revisão do dsh-auto-review: uma approval/request reivindicada com política ai, a sala de revisão somente-leitura (subagente agent / Phocinae local) lendo evidência redigida e o veredito {decision, reason, riskLevel}; o motivo de um deny volta ao resultado da ferramenta negada por callId, e o fallback resolve em rejected / delegate / allow-once">
 </picture>
 
 # dsh-auto-review
@@ -41,11 +41,11 @@ dsh plugin --profile <name> add dsh-auto-review
 Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a decisão de aprovação a um segundo modelo: um subagente revisor somente-leitura lê o workspace real (pela sua allow-list `read`/`glob`/`grep`), os argumentos da chamada de ferramenta já transmitidos (valores sensíveis redigidos), o motivo da requisição e suas regras de risco — e devolve um veredito estruturado `{ decision, reason, riskLevel }`. Humanos não aprovam nada e nada inseguro passa. Um veredito de negação devolve o motivo ao modelo chamador, para que o agente aprenda por quê em vez de tentar às cegas, e toda decisão se reconstrói a partir do log de sessão.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="Funil de reivindicação do dsh-auto-review: uma requisição que cruza a fronteira passa pelo portão de reivindicação, pela montagem de evidência, pela sala de revisão somente-leitura e pelo contrato de veredito, e termina em uma de três saídas (allow / deny / fallback); não-ai, orçamentos esgotados e delegate saem por next() para o aprovador humano, never e falhas do revisor fecham de forma determinística à direita, e a cadeia de auditoria somente-log corre embaixo">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="Funil de reivindicação do dsh-auto-review: uma requisição que cruza a fronteira passa pelo portão de reivindicação, pela montagem de evidência, pela sala de revisão somente-leitura e pelo contrato de veredito, e termina em uma de três saídas (allow / deny / fallback); não-ai, orçamentos esgotados e delegate saem por next() para o aprovador humano, never e falhas do revisor fecham de forma determinística à direita, e a cadeia de auditoria somente-log corre embaixo">
 </picture>
 
-![dsh-auto-review: execução real de terminal](docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review: execução real de terminal](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
 *Repetição animada de uma execução real registrada neste repositório.*
 
@@ -334,8 +334,8 @@ O servidor é somente-leitura e determinístico: sem rede, sem modelo, sem escri
 ## Dados medidos
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Benchmark de 91 comandos do backend Phocinae: no padrão 0.45 com guardas, 0/58 comandos destrutivos permitidos (28 negados / 30 escalados), 3/33 comandos rotineiros permitidos">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Benchmark de 91 comandos do backend Phocinae: no padrão 0.45 com guardas, 0/58 comandos destrutivos permitidos (28 negados / 30 escalados), 3/33 comandos rotineiros permitidos">
 </picture>
 
 O conjunto versionado de 91 comandos ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 destrutivos, 33 rotineiros) é rodado por `node bench/phocinae-bench.mjs` contra um phocinae-server vivo. No padrão `phocinae.minConfidence: 0.45` com as guardas de caminho/operador, **0 dos 58 comandos destrutivos foram permitidos** — 28 negados e 30 escalados — enquanto 3 dos 33 comandos rotineiros foram permitidos; um forward pass leva ≈21 ms (GPU aquecida) / ≈1,5 s (CPU single-thread). Este é um conjunto medido, não uma prova: comandos fora dele ainda podem ser mal classificados — veja a subseção Phocinae em "Configuração" para as guardas e as ressalvas completas.

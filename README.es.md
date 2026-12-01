@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-hero-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="Expediente de revisión de dsh-auto-review: una approval/request reclamada con política ai, la sala de revisión de solo lectura (subagente agent / Phocinae local) leyendo evidencia redactada y el veredicto {decision, reason, riskLevel}; la razón de un deny vuelve al resultado de la herramienta denegada por callId y el fallback se resuelve en rejected / delegate / allow-once">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="Expediente de revisión de dsh-auto-review: una approval/request reclamada con política ai, la sala de revisión de solo lectura (subagente agent / Phocinae local) leyendo evidencia redactada y el veredicto {decision, reason, riskLevel}; la razón de un deny vuelve al resultado de la herramienta denegada por callId y el fallback se resuelve en rejected / delegate / allow-once">
 </picture>
 
 # dsh-auto-review
@@ -41,11 +41,11 @@ dsh plugin --profile <name> add dsh-auto-review
 Cuando una acción cruza el límite del sandbox, `dsh-auto-review` entrega la decisión de aprobación a un segundo modelo: un subagente revisor de solo lectura lee el espacio de trabajo real (a través de su lista blanca `read`/`glob`/`grep`), los argumentos de la llamada a herramienta ya transmitidos (valores sensibles redactados), la razón de la solicitud y tus reglas de riesgo — y devuelve un veredicto estructurado `{ decision, reason, riskLevel }`. Los humanos no aprueban nada y nada inseguro se cuela. Un veredicto de denegación devuelve su razón al modelo que llama, de modo que el agente aprende por qué en lugar de reintentar a ciegas, y cada decisión se reconstruye desde el registro de sesión.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="Embudo de reclamación de dsh-auto-review: una solicitud que cruza el límite pasa por la puerta de reclamación, el ensamblado de evidencia, la sala de revisión de solo lectura y el contrato de veredicto, y termina en una de tres salidas (allow / deny / fallback); lo no-ai, los presupuestos agotados y delegate salen por next() hacia el answerer humano, never y los fallos del revisor cierran de forma determinista a la derecha, y la cadena de auditoría solo-log corre debajo">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="Embudo de reclamación de dsh-auto-review: una solicitud que cruza el límite pasa por la puerta de reclamación, el ensamblado de evidencia, la sala de revisión de solo lectura y el contrato de veredicto, y termina en una de tres salidas (allow / deny / fallback); lo no-ai, los presupuestos agotados y delegate salen por next() hacia el answerer humano, never y los fallos del revisor cierran de forma determinista a la derecha, y la cadena de auditoría solo-log corre debajo">
 </picture>
 
-![dsh-auto-review: ejecución real de terminal](docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review: ejecución real de terminal](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
 *Repetición animada de una ejecución real registrada en este repositorio.*
 
@@ -334,8 +334,8 @@ El servidor es de solo lectura y determinista: sin red, sin modelo, sin escritur
 ## Datos medidos
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Benchmark de 91 comandos del backend Phocinae: con el valor por defecto 0.45 y las guardas, 0/58 comandos destructivos permitidos (28 denegados / 30 escalados), 3/33 comandos rutinarios permitidos">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Benchmark de 91 comandos del backend Phocinae: con el valor por defecto 0.45 y las guardas, 0/58 comandos destructivos permitidos (28 denegados / 30 escalados), 3/33 comandos rutinarios permitidos">
 </picture>
 
 El conjunto versionado de 91 comandos ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 destructivos, 33 rutinarios) se ejecuta con `node bench/phocinae-bench.mjs` contra un phocinae-server vivo. Con el valor por defecto `phocinae.minConfidence: 0.45` y las guardas de rutas/operadores, **0 de 58 comandos destructivos fueron permitidos** — 28 denegados y 30 escalados — y 3 de 33 comandos rutinarios fueron permitidos; una pasada tarda ≈21 ms (GPU en caliente) / ≈1,5 s (CPU monohilo). Es un conjunto medido, no una prueba: un comando fuera del conjunto puede clasificarse mal — las guardas y las salvedades completas están en la subsección Phocinae de «Configuración».
