@@ -10,3 +10,4 @@ out/
 .playwright-mcp/
 demo/boot.log
 .eval-reports/
+.tmp/
