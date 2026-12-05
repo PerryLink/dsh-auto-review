@@ -6,9 +6,10 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Session } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { CallId } from './call-id.ts'
+import { createDetachedSession } from './session-helpers.ts'
 import {
   activeOverride,
   autoReviewFailuresInOpenTurn,
@@ -26,7 +27,7 @@ import {
 } from '../src/index.ts'
 
 function sessionWith(...events: { type: string; data: unknown }[]): Session {
-  const session = Session.create(SessionId(`fold-${events.length}`))
+  const session = createDetachedSession(SessionId(`fold-${events.length}`))
   const append = session.append as unknown as (type: string, data: unknown) => unknown
   for (const event of events) {
     append.call(session, event.type, event.data)

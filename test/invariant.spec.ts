@@ -9,13 +9,14 @@ import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
 import { createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import { CallId } from './call-id.ts'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { ApprovalRequestId } from '@deepseek-ai/dsh-user-approval'
 import { describe, expect, it } from 'vitest'
 import * as AutoReviewInvariant from '../src/invariant.ts'
 import { AutoReviewCircuitId, AutoReviewRejectionId, AutoReviewVerdictId } from '../src/index.ts'
+import { createLiveSession } from './session-helpers.ts'
 
 /**
  * `@deepseek-ai/dsh-invariants` is a devDependency on the host lines that still
@@ -39,7 +40,7 @@ function fixtureEvents(name: string): unknown {
 async function mount(fixture?: string): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
-  const session = ctx.sessions.create(SessionId(`fixture-${fixture ?? 'empty'}`), {
+  const session = createLiveSession(ctx, SessionId(`fixture-${fixture ?? 'empty'}`), {
     ...fixture !== undefined ? { seed: fixtureEvents(fixture) as never } : {},
   })
   // Narrowed by the `describe.skipIf` guard below.
@@ -65,7 +66,7 @@ describe.skipIf(InvariantRegistry === undefined)('auto-review invariants', () =>
     await expect(mount('valid-deny-verdict.json')).resolves.toBeDefined()
   })
 
-  // The released-V3 tool-result shape cannot be seeded through `Session.create`
+  // The released-V3 tool-result shape cannot be seeded through the alpha.4 constructor
   // any more: the host's seed boundary asserts the current V4 LLM shape
   // (`message must have role "tool"`), so a retired row only reaches this
   // companion through a recovered restore. The V3 tolerance itself is covered

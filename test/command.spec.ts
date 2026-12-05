@@ -7,11 +7,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { CommandId } from '@deepseek-ai/dsh-commands'
-import { Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
 import { effectiveAutoReviewState } from '../src/index.ts'
 import { makeAgent, mountHarness } from './harness.ts'
+import { createDetachedSession } from './session-helpers.ts'
 
 function invoke(definition: CommandDefinition | undefined, harness: Awaited<ReturnType<typeof mountHarness>>, rawInput: string) {
   if (definition === undefined) throw new Error('command was never registered')
@@ -78,7 +78,7 @@ describe('/auto-review command', () => {
   it('survives restore: the state override folds from a replayed session log', async () => {
     const harness = await auditHarness()
     invoke(harness.commands.registered[0], harness, 'off')
-    const restored = Session.create(SessionId('restored'), harness.session.snapshotEvents())
+    const restored = createDetachedSession(SessionId('restored'), { seed: harness.session.snapshotEvents() })
     expect(effectiveAutoReviewState(restored.snapshotEvents())).toBe(false)
     // A fresh session created from the same durable events delegates too.
     const agent = makeAgent(restored)

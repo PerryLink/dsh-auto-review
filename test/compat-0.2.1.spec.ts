@@ -17,7 +17,8 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import ApprovalService from '@deepseek-ai/dsh-user-approval'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it } from 'vitest'
 import * as plugin from '../src/index.ts'
@@ -32,6 +33,7 @@ import {
   mountHarness,
   type ScriptedReview,
 } from './harness.ts'
+import { createLiveSession } from './session-helpers.ts'
 
 /** The downstream human answerer every delegating path must reach. */
 const next = (): Promise<string> => Promise.resolve('allowed-once')
@@ -47,10 +49,10 @@ describe('answerer position in the approval waterfall', () => {
   async function mountBehindEarlierAnswerer() {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('web-order-session'))
+    const session = createLiveSession(ctx, SessionId('web-order-session'))
     session.append('turn/start', { turn: 1 })
     appendRequestHeader(session, { provider: 'deepseek', model: 'deepseek-chat' })
-    // rc.3's ApprovalService injects `sessionProjections`; without the
+    // The alpha.4 ApprovalService injects `sessionProjections`; without the
     // registry its fiber never activates, so the plugin waits on `approval`.
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(ApprovalService)
@@ -136,7 +138,7 @@ describe('reviewer seam dispatch on an activation host', () => {
     const { spec } = harness.subagents.activations[0]!
     expect(spec.provider).toBe('mock')
     expect(spec.delivery).toBe('caller')
-    // The rc.3 host reads the task fields at the TOP level; a nested-only spec
+    // The 0.2.3 host reads the task fields at the TOP level; a nested-only spec
     // would silently start with no prompt at all.
     expect(spec.agentPreset).toBe('read-only-reviewer')
     expect(spec.outputSchema).toEqual(VERDICT_SCHEMA)

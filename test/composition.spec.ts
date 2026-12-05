@@ -30,10 +30,24 @@ const SILENT_RUNNER_ENV = { DSH_LOADER_RUNNER_NO_RETHROW: '1' }
 /** One cordis.yml: real service rows, then the plugin row with config. */
 function configFor(pluginRow: string, configLines: string[] = []): string {
   return [
-    "- name: '@deepseek-ai/dsh-session'",
-    // rc.3's ApprovalService injects `sessionProjections`; without this row the
-    // approval fiber stays inactive and the plugin never mounts.
-    "- name: '@deepseek-ai/dsh-session-projection'",
+    '- id: session',
+    "  name: '@deepseek-ai/dsh-session-store'",
+    '- id: session-data-persisted',
+    "  name: '@deepseek-ai/dsh-session-data-persisted'",
+    // Alpha.4's ApprovalService injects `sessionProjections`; without this row
+    // the approval fiber stays inactive and the plugin never mounts.
+    '- id: session-projection',
+    "  name: '@deepseek-ai/dsh-session-projection'",
+    // SystemPrompt injects `sessionProjections`, so it must come after the
+    // registry; `dsh-tools` itself injects `systemPrompt`.
+    '- id: system-prompt',
+    "  name: '@deepseek-ai/dsh-system-prompt'",
+    '- id: tools',
+    "  name: '@deepseek-ai/dsh-tools'",
+    // Alpha.4 resolves every tools lookup against a root registry; the native
+    // row is what makes `ctx.tools` dispatchable for the plugin's inject.
+    '- id: tool-registry-native',
+    "  name: '@deepseek-ai/dsh-tool-registry-native'",
     "- name: '@deepseek-ai/dsh-user-approval'",
     "- name: '@deepseek-ai/dsh-commands'",
     `- name: ${JSON.stringify(pluginRow)}`,
@@ -78,7 +92,7 @@ describe('real Loader composition', () => {
     const summary = JSON.parse(marker![1]!) as { command: string; outcome: string }
     expect(summary.command).toBe('auto-review')
     expect(summary.outcome).toBe('rejected')
-  })
+  }, 60_000)
 
   it('rejects a non-policy toolsPolicy value through the Loader schema', () => {
     const configPath = join(temporaryRoot, 'invalid-policy.yml')
@@ -92,7 +106,7 @@ describe('real Loader composition', () => {
     // re-throw this case passed on the generic "command is missing" text.
     expect(evidence.stderr).not.toMatch(/command is missing/u)
     expect(evidence.stderr).toMatch(/toolsPolicy\.default/u)
-  })
+  }, 60_000)
 
   it('fails loud on an out-of-range budget at resolveConfig through the Loader', () => {
     const configPath = join(temporaryRoot, 'invalid-budget.yml')
@@ -101,7 +115,7 @@ describe('real Loader composition', () => {
     expect(evidence.status, `invalid config unexpectedly mounted:\n${evidence.stderr}`).not.toBe(0)
     expect(evidence.stderr).toMatch(/reviewerTimeoutMs/u)
     expect(evidence.stderr).not.toMatch(/command is missing/u)
-  })
+  }, 60_000)
 
   it('a default export fails through the Loader with the missing-inject reason', () => {
     const wrapper = join(temporaryRoot, 'default-export.mjs')
@@ -117,7 +131,7 @@ describe('real Loader composition', () => {
     expect(evidence.status, 'default-export wrapper unexpectedly mounted').not.toBe(0)
     expect(evidence.stderr).toMatch(/without inject/u)
     expect(evidence.stderr).not.toMatch(/command is missing/u)
-  })
+  }, 60_000)
 
   it('the silent-non-mount guard is load-bearing: without the re-throw those messages are lost', () => {
     // The three cases above only prove what they claim because the runner
@@ -133,8 +147,9 @@ describe('real Loader composition', () => {
     expect(silent.stderr).not.toMatch(/toolsPolicy\.default/u)
     expect(loud.stderr).toMatch(/toolsPolicy\.default/u)
     expect(loud.stderr).not.toMatch(/command is missing/u)
-    // Two full loader boots: the default 5s test budget is too tight on rc.3.
-  }, 20_000)
+    // Two full alpha.4 loader boots (session + projection + system prompt +
+    // tools + native registry) exceed the default 5s test budget.
+  }, 60_000)
 })
 
 describe('built bin smoke', () => {
@@ -142,5 +157,5 @@ describe('built bin smoke', () => {
     const evidence = run(process.execPath, [join(repositoryRoot, 'bin', 'dsh-eval.mjs'), '--help'], repositoryRoot)
     expect(evidence.status, `stdout:\n${evidence.stdout}\nstderr:\n${evidence.stderr}`).toBe(0)
     expect(evidence.stdout).toContain('Usage: dsh-eval')
-  })
+  }, 20_000)
 })

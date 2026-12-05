@@ -14,8 +14,9 @@
 
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Session, SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId, type Session } from '@deepseek-ai/dsh-session'
 import { CallId } from './call-id.ts'
+import { createDetachedSession } from './session-helpers.ts'
 import {
   buildContextSection,
   buildReviewPrompt,
@@ -37,12 +38,14 @@ function callEvent(argumentsText: string): never {
 
 /** A real session, for the prompt builders that read `request.agent.session`. */
 function bareSession(id: string): Session {
-  return Session.create(SessionId(id), undefined, {
-    version: SESSION_FORMAT_VERSION,
-    id: SessionId(id),
-    createdAt: 0,
-    cwd: path.resolve('work'),
-    isSeeded: false,
+  return createDetachedSession(SessionId(id), {
+    header: {
+      version: SESSION_FORMAT_VERSION,
+      id: SessionId(id),
+      createdAt: 0,
+      cwd: path.resolve('work'),
+      isSeeded: false,
+    },
   })
 }
 

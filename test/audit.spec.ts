@@ -5,8 +5,9 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { isMarkedAuditEvent, isUnmarkedHostVersion, peerSessionVersion } from '../src/audit.ts'
+import { createDetachedSession } from './session-helpers.ts'
 
 describe('isUnmarkedHostVersion', () => {
   it('flags the known-unmarked rc lines, the fail-closed master line, and the dual-line alpha', () => {
@@ -70,7 +71,7 @@ describe('isUnmarkedHostVersion', () => {
 // and this test tells us to revisit `isUnmarkedHostVersion` on purpose.
 describe('host append cannot stamp the ignorable marker', () => {
   it('drops the marker from an out-of-tree append on the installed peer', () => {
-    const session = Session.create(SessionId('audit-spec-marker-probe'))
+    const session = createDetachedSession(SessionId('audit-spec-marker-probe'))
     const returned = (session.append as unknown as (
       type: string, data: Record<string, unknown>, opts?: { ignorable?: true },
     ) => Record<string, unknown>).call(

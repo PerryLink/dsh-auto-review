@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import path from 'node:path'
-import { Session, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { CallId } from './call-id.ts'
 import { resolvePhocinaeConfig } from '../src/index.ts'
@@ -24,18 +24,21 @@ import {
 import { denyResultText, AutoReviewVerdictId, DENY_MARKER_PATTERN } from '../src/index.ts'
 import type { ResolvedConfig } from '../src/index.ts'
 import { appendRequestHeader, dispatchAskedApproval, dispatchPostExecute, makeAgent, mountHarness } from './harness.ts'
+import { createDetachedSession } from './session-helpers.ts'
 
 /** A portable absolute workspace path — `path.resolve` anchors it on every platform (the session header rejects non-absolute cwd). */
 const WORKSPACE = path.resolve('work')
 
 /** A session seeded with raw-typed events (append casts keep the fixtures compact). */
 function sessionWithEvents(events: { type: string; data: unknown }[]): Session {
-  const session = Session.create(SessionId(`ctx-${events.length}`), undefined, {
-    version: SESSION_FORMAT_VERSION,
-    id: SessionId(`ctx-${events.length}`),
-    createdAt: 0,
-    cwd: WORKSPACE,
-    isSeeded: false,
+  const session = createDetachedSession(SessionId(`ctx-${events.length}`), {
+    header: {
+      version: SESSION_FORMAT_VERSION,
+      id: SessionId(`ctx-${events.length}`),
+      createdAt: 0,
+      cwd: WORKSPACE,
+      isSeeded: false,
+    },
   })
   const surface = new Set(['user/message', 'assistant/message', 'tool/result'])
   const append = session.append as unknown as (type: string, data: unknown, options?: { surfaceOp: 'append' }) => unknown
@@ -80,12 +83,14 @@ function promptConfig(overrides: Partial<ResolvedConfig> = {}): ResolvedConfig {
 
 describe('reviewer prompt', () => {
   it('names the tool, the reason, the workspace, and the risk rules', () => {
-    const session = Session.create(SessionId('prompt-session'), undefined, {
-      version: SESSION_FORMAT_VERSION,
-      id: SessionId('prompt-session'),
-      createdAt: 0,
-      cwd: WORKSPACE,
-      isSeeded: false,
+    const session = createDetachedSession(SessionId('prompt-session'), {
+      header: {
+        version: SESSION_FORMAT_VERSION,
+        id: SessionId('prompt-session'),
+        createdAt: 0,
+        cwd: WORKSPACE,
+        isSeeded: false,
+      },
     })
     const prompt = buildReviewPrompt({
       agent: makeAgent(session),
@@ -128,12 +133,14 @@ describe('reviewer prompt', () => {
   })
 
   it('truncates the request reason to the shared budget', () => {
-    const session = Session.create(SessionId('prompt-trunc'), undefined, {
-      version: SESSION_FORMAT_VERSION,
-      id: SessionId('prompt-trunc'),
-      createdAt: 0,
-      cwd: WORKSPACE,
-      isSeeded: false,
+    const session = createDetachedSession(SessionId('prompt-trunc'), {
+      header: {
+        version: SESSION_FORMAT_VERSION,
+        id: SessionId('prompt-trunc'),
+        createdAt: 0,
+        cwd: WORKSPACE,
+        isSeeded: false,
+      },
     })
     const prompt = buildReviewPrompt({
       agent: makeAgent(session),
@@ -386,12 +393,14 @@ describe('deny marker text', () => {
 
 describe('Phase B prompt sections', () => {
   it('includes the ruling policy text, the override context, and field-scoped risk rules', () => {
-    const session = Session.create(SessionId('prompt-phaseb'), undefined, {
-      version: SESSION_FORMAT_VERSION,
-      id: SessionId('prompt-phaseb'),
-      createdAt: 0,
-      cwd: WORKSPACE,
-      isSeeded: false,
+    const session = createDetachedSession(SessionId('prompt-phaseb'), {
+      header: {
+        version: SESSION_FORMAT_VERSION,
+        id: SessionId('prompt-phaseb'),
+        createdAt: 0,
+        cwd: WORKSPACE,
+        isSeeded: false,
+      },
     })
     const prompt = buildReviewPrompt({
       agent: makeAgent(session),
@@ -409,12 +418,14 @@ describe('Phase B prompt sections', () => {
   })
 
   it('omits the override and policy sections when not configured', () => {
-    const session = Session.create(SessionId('prompt-phaseb-plain'), undefined, {
-      version: SESSION_FORMAT_VERSION,
-      id: SessionId('prompt-phaseb-plain'),
-      createdAt: 0,
-      cwd: WORKSPACE,
-      isSeeded: false,
+    const session = createDetachedSession(SessionId('prompt-phaseb-plain'), {
+      header: {
+        version: SESSION_FORMAT_VERSION,
+        id: SessionId('prompt-phaseb-plain'),
+        createdAt: 0,
+        cwd: WORKSPACE,
+        isSeeded: false,
+      },
     })
     const prompt = buildReviewPrompt({ agent: makeAgent(session), toolName: 'bash' }, promptConfig())
     expect(prompt).not.toContain('HUMAN OVERRIDE')

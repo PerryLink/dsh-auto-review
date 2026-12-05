@@ -9,13 +9,14 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
 import type { ContentBlock, FinishReason, GenerateOptions, StreamChunk, UserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import ApprovalService from '@deepseek-ai/dsh-user-approval'
 import type { ReviewerVerdict } from '../src/review.ts'
+import { createLiveSession } from './session-helpers.ts'
 
 /** Scripted reviewer behavior for the mock subagent provider. */
 export interface ScriptedReview {
@@ -312,10 +313,10 @@ export async function mountHarness(
     warnings.push(args.map(argument => String(argument)).join(' '))
   })
   await ctx.plugin(SessionStore)
-  // rc.3's ApprovalService injects `sessionProjections`; without the registry
+  // The alpha.4 ApprovalService injects `sessionProjections`; without the registry
   // its fiber stays inactive and `ctx.approval` never resolves.
   await ctx.plugin(SessionProjectionRegistry)
-  const session = ctx.sessions.create(SessionId('harness-session'))
+  const session = createLiveSession(ctx, SessionId('harness-session'))
   session.append('turn/start', { turn: 1 })
   await ctx.plugin(ApprovalService, approvalConfig)
   const subagents = makeSubagents(script, providerCapabilities, {

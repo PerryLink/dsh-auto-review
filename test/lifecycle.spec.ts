@@ -11,18 +11,20 @@
 import { Context } from '@deepseek-ai/cordis'
 import ApprovalService from '@deepseek-ai/dsh-user-approval'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it } from 'vitest'
 import * as plugin from '../src/index.ts'
 import { dispatchApproval, makeAgent } from './harness.ts'
+import { createLiveSession } from './session-helpers.ts'
 
 /** Mount the plugin over real session/approval/commands services and faked heavyweight injects. */
 async function mountWithRealCommands() {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
-  const session = ctx.sessions.create(SessionId('lifecycle-session'))
-  // rc.3's ApprovalService injects `sessionProjections`; without the registry
+  const session = createLiveSession(ctx, SessionId('lifecycle-session'))
+  // The alpha.4 ApprovalService injects `sessionProjections`; without the registry
   // the plugin fiber waits on `approval` and registers nothing.
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(ApprovalService)

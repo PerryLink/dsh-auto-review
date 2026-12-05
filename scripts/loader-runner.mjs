@@ -7,11 +7,11 @@
 // the config in the file was honored.
 //
 // The `approval` / `commands` services compose as real rows from this
-// repository's dependency tree; the two heavyweight inject services the
-// plugin never drives directly (`subagents` — only reached by a real AI
-// review — and `tools` — read only as the waterfall name) are provided
-// in-process, mirroring the test harness. The `never` policy below never
-// spawns a reviewer, so the answerer settles deterministically.
+// repository's dependency tree; the one heavyweight inject the plugin never
+// drives directly (`subagents` — only reached by a real AI review) is provided
+// in-process, mirroring the test harness. The composition's real `tools` row
+// satisfies the other inject. The `never` policy below never spawns a
+// reviewer, so the answerer settles deterministically.
 //
 // Usage: node scripts/loader-runner.mjs <cordis.yml> [answerer]
 // Exit 0 prints DSH_LOADER_RESULT <json>; a load failure (invalid config,
@@ -24,7 +24,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import { buildSessionHeader, checkSessionLog, SessionId } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -48,6 +49,32 @@ const configPath = resolve(configArgument)
 // composition works with config files written anywhere (e.g. a temp dir).
 const configRequire = createRequire(resolve(import.meta.dirname, '../package.json'))
 
+/**
+ * Create a store-owned session from array-backed data, preserving the removed
+ * synchronous store-create contract (synchronous return, `session/created`
+ * announced). The effect releases the store entry and the data on unload.
+ * @param {import('@deepseek-ai/cordis').Context} ctx - context owning the store.
+ * @param {import('@deepseek-ai/dsh-session').SessionId} id - explicit session id.
+ */
+function createSession(ctx, id) {
+  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id), undefined, undefined, 'snapshot'))
+  const session = ctx.sessions.prepare(data, { mode: 'create' })
+  ctx.effect(function* () {
+    const detach = ctx.sessions.enter(session)
+    try {
+      ctx.sessions.announce(session)
+    } catch (error) {
+      detach()
+      throw error
+    }
+    yield async () => {
+      await data.close()
+      detach()
+    }
+  }, 'loader-runner: createSession')
+  return session
+}
+
 /** A structurally complete fake agent over a real session. */
 function makeAgent(ctx, session) {
   return {
@@ -70,7 +97,6 @@ function makeAgent(ctx, session) {
 const ctx = new Context()
 try {
   ctx.baseUrl = `${pathToFileURL(dirname(configPath)).href}/`
-  ctx.provide('tools', {})
   ctx.provide('subagents', {
     getProvider: () => undefined,
     start: async () => { throw new Error('no subagent provider in the loader composition') },
@@ -112,7 +138,7 @@ try {
     process.stdout.write('DSH_LOADER_RESULT {"mounted":true}\n')
   } else {
     // Authoritative registries carry the plugin's contributions.
-    const session = ctx.sessions.create(SessionId('auto-review-loader-runner'))
+    const session = createSession(ctx, SessionId('auto-review-loader-runner'))
     session.append('turn/start', { turn: 1 })
     const agent = makeAgent(ctx, session)
     if (ctx.commands.list(agent).find(entry => entry.name === 'auto-review') === undefined) {
