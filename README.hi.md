@@ -11,7 +11,7 @@
 
 DeepSeek Harness के लिए दूसरे-मॉडल AI अनुमोदन: जब कोई क्रिया sandbox सीमा पार करती है, एक केवल-पठन समीक्षक सबएजेंट साक्ष्य पढ़कर कारण सहित निर्णय लौटाता है, डिफ़ॉल्ट रूप से फेल-क्लोज़्ड।
 
-अंतिम सत्यापन: DeepSeek Harness `dsh-v0.2.3-alpha.1` (2026-11-22).
+अंतिम सत्यापन: DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
 
 [इंस्टॉल](#तीन-चरणों-में-शुरुआत) · [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 

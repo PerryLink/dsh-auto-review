@@ -4,7 +4,7 @@ packages:
 # minimum-release-age window; exclude the whole scope so installs (local and
 # CI frozen-lockfile) resolve regardless of the clock.
 minimumReleaseAgeExclude:
-  - '@deepseek-ai/*'
+  - '@deepseek-ai/* || 0.2.3-alpha.4'
 allowBuilds:
   # Lifecycle scripts of these packages only validate or restore their shipped
   # prebuilt native binaries (no compilation); allow them so the isolated
