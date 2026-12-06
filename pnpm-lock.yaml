@@ -73,8 +73,8 @@ importers:
         specifier: ^2.8.2
         version: 2.9.1
       zod:
-        specifier: ^4.4.3
-        version: 4.6.7
+        specifier: 4.6.6
+        version: 4.6.6
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: 4.2.0-alpha.3
@@ -548,7 +548,7 @@ packages:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
 
   '@deepseek-ai/dsh-fs-env@0.2.3-alpha.4':
-    resolution: {integrity: sha512-A1int+wT/GqIyaCxxwBbImv2Jy6lod3UNoi0qt70v3mRfeUwMBcSeMrE3XLZV7VJSzWmp+TjvT98b0dD6+RhLA==, tarball: https://registry.npmjs.org/@deepseek-ai/dsh-fs-env/-/dsh-fs-env-0.2.3-alpha.4.tgz}
+    resolution: {integrity: sha512-A1int+wT/GqIyaCxxwBbImv2Jy6lod3UNoi0qt70v3mRfeUwMBcSeMrE3XLZV7VJSzWmp+TjvT98b0dD6+RhLA==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
       '@deepseek-ai/dsh-fs': 0.2.3-alpha.4
@@ -759,7 +759,7 @@ packages:
       '@deepseek-ai/dsh-session-store': 0.2.3-alpha.4
 
   '@deepseek-ai/dsh-session-data@0.2.3-alpha.4':
-    resolution: {integrity: sha512-dHn6axdOYRuY2EFswaHTLodPSv6jdsPKk+N0QHRnOJFTpH0DRyPyWeyMIOKqmbjZ+O19eLyYbDcEDut054IgVw==, tarball: https://registry.npmjs.org/@deepseek-ai/dsh-session-data/-/dsh-session-data-0.2.3-alpha.4.tgz}
+    resolution: {integrity: sha512-dHn6axdOYRuY2EFswaHTLodPSv6jdsPKk+N0QHRnOJFTpH0DRyPyWeyMIOKqmbjZ+O19eLyYbDcEDut054IgVw==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
       '@deepseek-ai/dsh-session': 0.2.3-alpha.4
@@ -819,7 +819,7 @@ packages:
       '@deepseek-ai/dsh-session-data': 0.2.3-alpha.4
 
   '@deepseek-ai/dsh-session-store@0.2.3-alpha.4':
-    resolution: {integrity: sha512-19vqR0IqYIcyyCqcwgFNDDgRRHWaPOAXVDYb5u8Vh9+304laVkbmhudXOWn1Rp1opTZar8eoRiRsZBI4aMbIiA==, tarball: https://registry.npmjs.org/@deepseek-ai/dsh-session-store/-/dsh-session-store-0.2.3-alpha.4.tgz}
+    resolution: {integrity: sha512-19vqR0IqYIcyyCqcwgFNDDgRRHWaPOAXVDYb5u8Vh9+304laVkbmhudXOWn1Rp1opTZar8eoRiRsZBI4aMbIiA==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
       '@deepseek-ai/dsh-scope': 0.2.3-alpha.4
@@ -1082,7 +1082,7 @@ packages:
       '@deepseek-ai/dsh-system-prompt': 0.2.3-alpha.4
 
   '@deepseek-ai/dsh-util-bwrap@0.2.3-alpha.4':
-    resolution: {integrity: sha512-9rBQeXlpX6ta9jrXK3h3kIJkj+QqWbBp1tMNohjIRE3A6j20ZgCqPUkfXFJJ7phqNsmLk6+mrBvcYM0bOvsiwQ==, tarball: https://registry.npmjs.org/@deepseek-ai/dsh-util-bwrap/-/dsh-util-bwrap-0.2.3-alpha.4.tgz}
+    resolution: {integrity: sha512-9rBQeXlpX6ta9jrXK3h3kIJkj+QqWbBp1tMNohjIRE3A6j20ZgCqPUkfXFJJ7phqNsmLk6+mrBvcYM0bOvsiwQ==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
       '@deepseek-ai/dsh-sandbox': 0.2.3-alpha.4
@@ -1098,7 +1098,7 @@ packages:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
 
   '@deepseek-ai/dsh-util-file-operations@0.2.3-alpha.4':
-    resolution: {integrity: sha512-2dIDIrBm0N6rdn0MSRUwARoNm2IN8VIx1OjKajQ6JAjsuDinMGCvwDp2TEiMqdSpVIV8HLrUH9v1Bf1ir0NHfA==, tarball: https://registry.npmjs.org/@deepseek-ai/dsh-util-file-operations/-/dsh-util-file-operations-0.2.3-alpha.4.tgz}
+    resolution: {integrity: sha512-2dIDIrBm0N6rdn0MSRUwARoNm2IN8VIx1OjKajQ6JAjsuDinMGCvwDp2TEiMqdSpVIV8HLrUH9v1Bf1ir0NHfA==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
       '@deepseek-ai/dsh-fs': 0.2.3-alpha.4
@@ -2447,10 +2447,12 @@ packages:
   yuku-ast@0.19.0:
     resolution: {integrity: sha512-PyCsiScaelhxBGzL8dyeJkLqvRZycoh78R31Vrt/WqYrm0hMFoKwIw/X7Dx5mBKLWAMlV9I9HEyBOHnj2gZVyw==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-codegen@0.19.0:
     resolution: {integrity: sha512-uymAKHjDuaP4BEpkXC/BSLz4DUEF5oArZ5AuD3888nb2miChjWSgpPdojEJxm3pjpXkgUaCRJQyNAbnMN33wHg==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-core@0.19.0:
     resolution: {integrity: sha512-kYK9e1XdfirNhkipzW0wmMcSWcVF/CWnuugodfVYRCUwvoBefweL9HzB96OiKEhsx78V5WbUxbJqlizMX869Qg==}
@@ -2464,9 +2466,6 @@ packages:
 
   zod@4.6.6:
     resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
-
-  zod@4.6.7:
-    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -4400,5 +4399,3 @@ snapshots:
       yuku-core: 0.19.0
 
   zod@4.6.6: {}
-
-  zod@4.6.7: {}
