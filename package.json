@@ -127,6 +127,7 @@
         "0.1.7-rc.1",
         "0.1.7-rc.2",
         "0.2.1-alpha.1",
+        "0.2.2-rc.5",
         "0.2.3-alpha.4"
       ]
     },
@@ -159,8 +160,8 @@
     "local-inference"
   ],
   "engines": {
-    "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.1-0 <0.3.0 || >=0.2.2-0 <0.3.0 || >=0.2.3-0 <0.3.0-0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.2.2-0 <0.3.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.5-alpha.1 || ~4.2.0-alpha.3",
@@ -253,7 +254,7 @@
   },
   "scripts": {
     "coverage": "vitest run --coverage",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run check:readmes && pnpm run verify:self-contained && pnpm run check:lockfile && pnpm run typecheck:ci && pnpm run test:coverage && pnpm run build && node scripts/check-host-versions.mjs",
+    "check": "pnpm run lint && pnpm run check:version && pnpm run typecheck && pnpm test && pnpm run check:readmes && pnpm run verify:self-contained && pnpm run check:lockfile && pnpm run typecheck:ci && pnpm run test:coverage && pnpm run build && node scripts/check-host-versions.mjs",
     "build": "node scripts/prepare.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "typecheck:ci": "tsc -p tsconfig.ci.json --noEmit",
@@ -261,6 +262,8 @@
     "test:coverage": "vitest run --coverage",
     "lint": "oxlint",
     "check:readmes": "node scripts/check-readme-sync.mjs",
+    "check:version": "node scripts/check-version-sync.mjs",
+    "check:published": "node scripts/check-published.mjs",
     "prepare": "node scripts/prepare.mjs",
     "verify:self-contained": "node scripts/verify-self-contained.mjs",
     "check:lockfile": "node scripts/check-lockfile-drift.mjs",

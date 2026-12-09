@@ -12,6 +12,7 @@
 ### Changed
 
 - `riskPolicy.maxAutoAllow` defaults to `medium` instead of `high`: a high-risk `allow` now delegates to the human chain (or denies, with `onHighRisk: deny`) instead of silently passing. Set it back to `high` only if you intend to disable the cap.
+- **Host matrix and declared ranges now match what is actually tested.** `engines.dsh` is the single range `>=0.2.2-0 <0.3.0` (the old `||` union also admitted the untested 0.2.1 line) and `engines.node` is `^24.22.3 || >=26.13.1`, matching the host. The compat workflow probes both npm lines (`0.2.2-rc.5` latest and `0.2.3-alpha.4` alpha) on Node 24 instead of a hardcoded `0.2.1-alpha.1`, and `dshWorkshop.compatibility.dshVersions` gains `0.2.2-rc.5`. `pnpm run check` now runs a new `check:version` gate (README/current version, compatibility list, engines), and `check:published` compares the package version with the npm `latest` tag for release hygiene. The `@deepseek-ai/dsh-*` peer ranges are left as-is: the host reads `engines.dsh`, and widening the peer unions only complicates resolution.
 
 ## [0.15.6] - 2026-12-05
 

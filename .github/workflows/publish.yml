@@ -3,6 +3,10 @@ name: publish
 on:
   push:
     tags: ['v*']
+  # A tag created by the API or a bot does not fire `push.tags` in every setup;
+  # a manual dispatch on the branch is the reliable fallback. A version already
+  # on the registry is skipped, not republished.
+  workflow_dispatch:
 
 permissions:
   contents: write # GitHub Release
@@ -22,7 +26,7 @@ jobs:
           version: 11.7.0
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
@@ -41,7 +45,7 @@ jobs:
           version: 11.7.0
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           # No registry-url on purpose: it writes
           # //registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN} into .npmrc, and with
