@@ -149,6 +149,10 @@ describe('reviewer seam dispatch on an activation host', () => {
     // The rc.1 alias carries the same composition under `request`.
     expect(spec.request.agentPreset).toBe('read-only-reviewer')
     expect(spec.request.prompt).toEqual(spec.prompt)
+    // The audit names the activation path and the provider that actually ran.
+    const verdict = harness.session.snapshotEvents().find(event => event.type === 'autoReview/verdict')
+    expect(verdict?.data).toMatchObject({ provider: 'mock', reviewerPath: 'activation' })
+    expect(verdict?.data).toHaveProperty('reviewerSessionId')
   })
 
   it('falls back to the tool-less call when no reviewerPreset is configured', async () => {
@@ -164,6 +168,11 @@ describe('reviewer seam dispatch on an activation host', () => {
     expect(harness.subagents.activations).toHaveLength(0)
     expect(harness.subagents.starts).toHaveLength(0)
     expect(harness.llm.calls).toHaveLength(1)
+    // The inline audit says so: no subagent is claimed, and no reviewer
+    // session id exists because no child session was created.
+    const verdict = harness.session.snapshotEvents().find(event => event.type === 'autoReview/verdict')
+    expect(verdict?.data).toMatchObject({ provider: 'inline:llm', reviewerPath: 'inline' })
+    expect(verdict?.data).not.toHaveProperty('reviewerSessionId')
   })
 })
 
@@ -186,6 +195,25 @@ describe('reviewer with neither subagent seam nor llm', () => {
     expect(verdict?.data).toMatchObject({ fallback: 'unavailable' })
     expect((verdict?.data as { error?: string }).error).toContain('neither')
     expect(harness.llm.calls).toHaveLength(0)
+  })
+})
+
+describe('reviewer audit path on the legacy seam', () => {
+  it('records legacy-child and the provider that actually ran', async () => {
+    const harness = await mountHarness(
+      { allowUnmarkedAudit: true, toolsPolicy: { overrides: { bash: 'ai' } } },
+      allowVerdict,
+    )
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+      reason: 'escalate sandbox',
+    }, next)
+    expect(outcome).toBe('allowed-once')
+    expect(harness.subagents.starts).toHaveLength(1)
+    const verdict = harness.session.snapshotEvents().find(event => event.type === 'autoReview/verdict')
+    expect(verdict?.data).toMatchObject({ provider: 'mock', reviewerPath: 'legacy-child' })
+    expect(verdict?.data).toHaveProperty('reviewerSessionId')
   })
 })
 

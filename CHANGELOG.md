@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A stock install on DSH 0.2.1+ silently degraded to the tool-less reviewer.** `runReview` only used `startActivation` when the user had configured a `reviewerPreset`, and the shipped package declared none — so the default install never started the advertised read-only subagent, could not read the workspace, and ran one tool-less model call with the bounded transcript instead. The plugin now registers its own read-only Agent Preset (`auto-review-reader`: `read`/`glob`/`grep` only, no shell/write/delegation) when the host provides `agentPresets`, and selects the preset-capable `spawn` provider when `reviewerProvider` was left at its default (`fork` inherits the parent composition and cannot mount a preset). An explicit `reviewerPreset` still wins; an explicit provider that cannot mount a preset fails closed with an actionable error. When the registry or a preset-capable provider is missing, the plugin logs a warning at mount and `/auto-review status` reports `Reviewer path: inline; degraded: true` instead of pretending a child ran.
+- **The reviewer prompt sent tool-result text verbatim to the second model.** `tool/result` lines entered the compact transcript unredacted, so a previous `cat .env` / `printenv` output could reach the reviewer model (or another configured gateway) and be quoted into a deny reason. Tool results now pass the full redaction pass — key-name matching, the inline `KEY=VALUE` / `--flag VALUE` heuristics, and known credential shapes (`sk-…`, GitHub PATs, AWS/Google keys, Slack tokens, JWTs, PEM private-key blocks) — as do tool-call arguments, user/agent text and the pending call's own arguments. Redaction remains best-effort and is documented as such.
+- **The verdict cache could replay an allow across workspaces.** The fingerprint covered only `toolName + argumentsText`, so with `contextBudget.turns: 0` an allow obtained in a trusted directory could be replayed for 60 s in a sensitive one. The session workspace root (`session.header.cwd`) is now part of the fingerprint, and a regression test proves the same arguments under a different cwd miss.
+- **The audit named `fork` for a review no subagent performed.** The tool-less path recorded the configured provider and no `reviewerSessionId`, so a log reader could not distinguish a real child verdict from a single model call. `autoReview/verdict` now records `reviewerPath` (`activation` | `legacy-child` | `inline` | `phocinae`) and the provider that actually ran (`inline:llm` for the tool-less path, the selected `spawn`/`fork` for a child), and `/auto-review status` reports the same path.
+
+### Changed
+
+- `riskPolicy.maxAutoAllow` defaults to `medium` instead of `high`: a high-risk `allow` now delegates to the human chain (or denies, with `onHighRisk: deny`) instead of silently passing. Set it back to `high` only if you intend to disable the cap.
+
 ## [0.15.6] - 2026-12-05
 
 - Compatibility: declare DeepSeek Harness 0.2.3-alpha.4 support (>=0.2.3-0 <0.3.0-0 in engines.dsh and every @deepseek-ai/dsh-* peer range) and refresh README verification stamps.

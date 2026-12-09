@@ -17,6 +17,18 @@ import type { SessionEvent, SessionEventMap, SessionId } from '@deepseek-ai/dsh-
 import type { ApprovalOutcome, ApprovalRequestId } from '@deepseek-ai/dsh-user-approval'
 import type { CircuitAction, RiskLevel } from './config.ts'
 
+/**
+ * Which reviewer path produced a verdict or failure. Recorded in the audit so
+ * “a subagent reviewed this” and “one tool-less model call reviewed this” are
+ * distinguishable after the fact:
+ *
+ * - `activation` — a preset-composed child on `startActivation` (0.2.1+);
+ * - `legacy-child` — a one-shot child on the retired `start` seam;
+ * - `inline` — one tool-less `ctx.llm.stream` call (no child, no tools);
+ * - `phocinae` — the local non-generative decision service.
+ */
+export type ReviewerPath = 'activation' | 'legacy-child' | 'inline' | 'phocinae'
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /**
@@ -44,6 +56,13 @@ declare module '@deepseek-ai/dsh-session/types' {
       provider: string
       model?: string
       reviewerSessionId?: SessionId
+      /**
+       * Which reviewer path produced this verdict. Recorded on every audit
+       * event so a log reader can tell a read-only subagent verdict from a
+       * tool-less inline one (`provider: "inline:llm"`) or the local
+       * decision service (`provider: "phocinae"`).
+       */
+      reviewerPath?: ReviewerPath
       durationMs: number
       decision?: 'allow' | 'deny'
       reason?: string

@@ -11,7 +11,7 @@
 
 **让第二个模型在审批链上替你裁决——人类零点击，危险操作零漏网。**
 
-面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理读取证据并返回带理由的裁决，默认失败关闭。
+面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理读取证据并返回带理由的裁决，默认失败关闭。0.2.1+ 宿主开箱注册随包只读 Agent Preset；宿主不具备 preset 注册能力时自动降级为无工具审查，并在 `/auto-review status` 显式标注 `degraded: true`。
 
 最近一次核验：DeepSeek Harness `dsh-v0.2.3-alpha.4`（2026-12-05）。
 
@@ -44,7 +44,7 @@ dsh plugin --profile <name> add dsh-auto-review
 
 *本仓库一次真实运行的动图回放。*
 
-当某个动作越过沙箱边界，`dsh-auto-review` 把审批决定交给第二个模型：一个只读审查子代理读取真实工作区（经 `read`/`glob`/`grep` 白名单）、已流式传出的工具调用参数（敏感值已脱敏）、请求理由与你的风险规则，返回结构化裁决 `{ decision, reason, riskLevel }`——人类无需批准任何事，也没有任何不安全的东西蒙混过关。拒绝裁决会把理由反馈给调用模型，让代理学会原因而不是盲目重试；每一次决策都能从会话日志重建。
+当某个动作越过沙箱边界，`dsh-auto-review` 把审批决定交给第二个模型：一个只读审查子代理读取真实工作区（经 `read`/`glob`/`grep` 白名单）、已流式传出的工具调用参数（敏感值已脱敏）、请求理由与你的风险规则，返回结构化裁决 `{ decision, reason, riskLevel }`——人类无需批准任何事，也没有任何不安全的东西蒙混过关。拒绝裁决会把理由反馈给调用模型，让代理学会原因而不是盲目重试；每一次决策都能从会话日志重建。审查子代理默认由随包注册的只读 Agent Preset 组成；若宿主不提供 preset 注册服务或可挂载 preset 的 provider，审查会明确降级为无工具单次模型调用（见「三步上手」）。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
@@ -70,7 +70,7 @@ dsh plugin --profile <name> add dsh-auto-review
 
    git 渠道的隔离 `prepare` 构建需要 `dsh` CLI 为 `dsh-auto-review` 打印出的 `allowBuilds` 键；当 `dsh plugin add` 因 `koffi` / `node-pty`（评估宿主拉入）停在 `ERR_PNPM_IGNORED_BUILDS` 时，运行 `pnpm approve-builds` 批准这些构建脚本。
 
-2. **最小配置**（开箱即用；随附 patch 默认 AI 审查 `bash`、`write`、`pwsh`、`powershell`）：
+2. **最小配置**（默认即可用；随附 patch 默认 AI 审查 `bash`、`write`、`pwsh`、`powershell`）：
 
    ```yaml
    - insert:
@@ -82,6 +82,22 @@ dsh plugin --profile <name> add dsh-auto-review
    ```
 
    其他所有工具（包括 `edit`——原地修改）都委派给人类审批链；接受无人在环的原地编辑时显式加 `edit: ai`。
+
+   **审查子代理的前提。** 在只提供 `startActivation` 的宿主（DSH 0.2.1+）上，插件会在挂载时自动注册随包只读 Agent Preset `auto-review-reader`（仅 `read`/`glob`/`grep`，无 shell、写入或委派工具），但需要宿主同时提供 `agentPresets` 服务与一个支持 `agentPreset` 的 subagent provider（内置的 `spawn`）。两者都在时，默认安装即走只读子代理，**无需配置 `reviewerPreset`**。若宿主缺少其一，插件会 `logger.warn` 并在 `/auto-review status` 显示：
+
+   ```text
+   Reviewer path: inline; degraded: true — no read-only Agent Preset is available; the reviewer has no tools and cannot read the workspace.
+   ```
+
+   此时审查仍会进行（仍失败关闭），但只看脱敏后的请求与转录。要恢复子代理审查，显式配置：
+
+   ```yaml
+   config:
+     reviewerProvider: spawn
+     reviewerPreset: auto-review-reader   # 或你自己的只读 preset id
+   ```
+
+   显式 `reviewerPreset` 优先于随包 preset；若显式 provider 不支持 `agentPreset`（`fork` 继承父组合，不能挂 preset），审查会按 `fallbackPolicy` 失败关闭并给出可操作的错误，而不是悄悄降级。
 
 3. **验证已生效**：
 
@@ -109,7 +125,7 @@ dsh plugin --profile <name> add dsh-auto-review
 `dsh-auto-review` 在 `approval/request` answerer 链上加入第二模型：
 
 1. **官方接缝** —— 一个只认领自己负责的请求（`ai` 策略）的 answerer，其余请求通过 `next()` 委派；人类审批流程永远不会被短路。
-2. **只读审查子代理** —— 一次性 fork，工具白名单为 `read`/`glob`/`grep`，返回结构化裁决 `{ decision, reason, riskLevel }`。审查器请求靠身份识别并委派；`maxDepth` + 白名单让审查器无法再委派。
+2. **只读审查子代理** —— 0.2.1+ 默认由随包注册的 `auto-review-reader` preset 组成（旧宿主为一次性 fork），工具面为 `read`/`glob`/`grep`，返回结构化裁决 `{ decision, reason, riskLevel }`。审查器请求靠身份识别并委派；`maxDepth` + 只读工具面让审查器无法再委派。
 3. **失败关闭** —— 审查器崩溃、超时或 schema 不匹配都会经由 `fallbackPolicy`（默认 `rejected`）处理；拒绝裁决会把理由反馈给调用模型。
 4. **配置驱动路由** —— 按工具策略（`ai`/`human`/`never`）加正则风险规则，全部可在 cordis.yml 中修改。
 5. **拒绝理由传达给模型** —— 审查器的理由会注入被拒绝的工具结果（callId 关联）；fallback 与 `never` 策略拒绝也会注入可审计标记（`[auto-review]` / `[auto-review-fallback]` / `[auto-review-never]`）。
@@ -171,8 +187,10 @@ No recent denial #2 in this session (0 recorded).
                         │ yes
                         ▼
         ┌───────────────────────────────────┐
-        │ reviewer subagent (fork, one-shot)│
-        │  · toolFilter: read/glob/grep     │
+        │ reviewer subagent                 │
+        │  · read-only preset (stock 0.2.1+)│
+        │    or toolFilter (legacy <0.2.1)  │
+        │  · tools: read/glob/grep          │
         │  · outputSchema: {decision,       │
         │    reason, riskLevel}             │
         │  · timeout + req.signal abort     │
@@ -368,8 +386,8 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `toolsPolicy.default` | `human` | 未列出工具的默认策略（委派给人类 answerer） |
 | `toolsPolicy.overrides` | `{}` | 按工具策略：`ai` / `human` / `never` |
 | `riskRules` | `[]` | 在工具表之前匹配的 `{pattern, policy, field?}`；`field` 选择 `reason`（默认）、`toolName` 或 `arguments` |
-| `reviewerProvider` | `fork` | 审查器的子代理 provider（进程内 fork 后端） |
-| `reviewerPreset` | *(none)* | 只读 Agent Preset id；宿主只提供 `startActivation`（0.2.1+）时必填 |
+| `reviewerProvider` | `fork` | 审查器的子代理 provider。使用 preset 且此项未显式设置时，activation 路径自动改用支持 `agentPreset` 的 `spawn`；显式设为 `fork` 时只能用旧 `start` 接缝或无工具审查 |
+| `reviewerPreset` | *(none)* | 只读 Agent Preset id。未设置时，0.2.1+ 宿主自动注册并使用随包 `auto-review-reader`（只读 `read`/`glob`/`grep`）；显式值优先 |
 | `reviewerModel` | *(继承)* | 审查器模型 id；不设置则继承会话代理的路由 |
 | `reviewerModelProvider` | *(继承)* | `reviewerModel` 的 LLM provider 路由；不设置则继承会话代理的 provider |
 | `reviewerReasoningEffort` | *(继承)* | 生成式审查器的推理强度：`off` / `low` / `high` / `max`。不设置则继承宿主/模型默认值（不发送任何字段）；会透传给子代理的 `agentOptions` 与无工具调用。Phocinae 后端会忽略它 |
@@ -381,7 +399,7 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `phocinae.maxStateChars` | `4096` | 决策状态渲染上限；被截断的状态可以拒绝，但永远不会放行 |
 | `phocinae.allowRemoteEndpoint` | `false` | 允许非 loopback 端点。状态里含被审调用的文本，所以这是一次显式的数据出境决定 |
 | `reviewerTimeoutMs` | `60000` | 裁决截止时间；超时后应用 fallback 策略 |
-| `reviewerTools` | `[read, glob, grep]` | 审查器子代理的工具白名单（必须非空） |
+| `reviewerTools` | `[read, glob, grep]` | 旧 `start` 接缝的工具白名单（必须非空）；activation 路径由 Agent Preset 限定，随包 `auto-review-reader` 固定为 `read`/`glob`/`grep`，要改工具面请显式配置 `reviewerPreset` |
 | `fallbackPolicy` | `rejected` | 审查器失败时的策略：`rejected`（失败关闭）/ `delegate` / `allow-once` |
 | `maxReviewsPerTurn` | `10` | 每个开放轮次真实 AI 裁决的预算；超出后请求委派给人类 |
 | `maxFailuresPerTurn` | `10` | 每个开放轮次审查器失败的预算（默认等于 `maxReviewsPerTurn`） |
@@ -389,11 +407,11 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `reviewerGuidance` | *(无)* | 追加到审查器提示词的可选指导性说明 |
 | `reviewerPolicyText` | *(无)* | 注入审查器提示词的 Markdown 裁决策略（Codex 风格） |
 | `denyGuidance` | *(反规避文本)* | 追加到每一条注入的拒绝理由之后的指导 |
-| `contextBudget` | `{turns: 2, maxChars: 4000}` | 审查器提示词的紧凑记录预算（当前回合加上一回合）；`turns: 0` 表示禁用该段落——没有记录的审查器会拒绝用户已授权的操作，因此当 0 与 `ai` 策略同时出现时运行时会发出警告。字符预算优先用于最近的行 |
-| `riskPolicy` | `{maxAutoAllow: high, onHighRisk: delegate}` | 超过 `maxAutoAllow` 的 `allow` 裁决委派或拒绝 |
+| `contextBudget` | `{turns: 2, maxChars: 4000}` | 审查器提示词的紧凑记录预算（当前回合加上一回合），**包含工具结果文本**；参数与工具结果都会经过键名/内联/已知密钥形态脱敏（尽力而为，见「安全边界」）。`turns: 0` 表示禁用该段落——没有记录的审查器会拒绝用户已授权的操作，因此当 0 与 `ai` 策略同时出现时运行时会发出警告。字符预算优先用于最近的行 |
+| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | 超过 `maxAutoAllow` 的 `allow` 裁决委派或拒绝；默认 `medium` 意味着 `high` 风险的放行默认交给人类链 |
 | `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | 拒绝熔断器 |
 | `overrideTtlMs` | `300000` | `/auto-review approve` 覆盖的有效时长 |
-| `verdictCacheTtlMs` | `60000` | 对相同 `工具 + 参数` 指纹复用近期裁决的时长；`0` 关闭缓存。仅在 `contextBudget.turns: 0` 时生效——依赖会话记录的裁决无法仅凭 `工具 + 参数` 重放 |
+| `verdictCacheTtlMs` | `60000` | 对相同 `工作区 + 工具 + 参数` 指纹复用近期裁决的时长；`0` 关闭缓存。工作区（会话 cwd）是指纹的一部分，裁决不会跨工作区重放。仅在 `contextBudget.turns: 0` 时生效——依赖会话记录的裁决无法仅凭参数重放 |
 | `verdictCacheMaxEntries` | `256` | 缓存指纹上限，超出后淘汰最旧条目 |
 | `language` | `en` | `/auto-review` 命令输出的界面语言（`en` \| `zh`） |
 | `allowUnmarkedAudit` | `false` | 在丢弃 `ignorable` 标记或对未知事件类型失败关闭的宿主上强制写入会话日志审计（宿主 `0.1.2-rc.1`+）（危险：未标记事件会让会话在其他地方无法恢复）；默认是探测并降级（2026-09-02 适配，2026-09-11 针对 `0.1.5-rc.2` 复核）：会话信封保留 ignorable 字段但仅用于存量日志读取兼容——Session.append 仍无法盖章，门控行为不变 |
@@ -476,9 +494,16 @@ config:
 </details>
 
 <details>
+<summary>默认安装会启动只读审查子代理吗？</summary>
+
+在提供 `agentPresets` 服务与 preset-capable provider（`spawn`）的 0.2.1+ 宿主上，会。插件挂载时自动注册随包只读 Agent Preset `auto-review-reader` 并把 activation 子代理挂在它下面，不需要 `reviewerPreset`。宿主缺少任一前提时不会假装启动子代理：插件 `logger.warn`，`/auto-review status` 显示 `Reviewer path: inline; degraded: true`，审查退化为无工具的单次模型调用（仍然失败关闭）。显式设置 `reviewerProvider: spawn` + `reviewerPreset` 可恢复。`fork` 不能挂 preset（它继承父组合），所以 preset 路径不会选它。
+
+</details>
+
+<details>
 <summary>我的数据存在哪？会外发吗？</summary>
 
-插件自身不发起网络请求、不向磁盘写任何内容；报告环形缓冲在内存中且有界。裁决与拒绝写入仅日志的 `autoReview/*` 会话事件（信封 `ignorable: true`；不支持的宿主在首次追加前被探测出来并降级为内存镜像）。敏感参数在进入审查器提示词前按键名与内联启发式脱敏。Phocinae 后端只把（脱敏后的）命令文本发给 loopback 端点——理由、转录与工作区路径都不发送；远程端点需显式设置 `phocinae.allowRemoteEndpoint`。
+插件自身不发起网络请求、不向磁盘写任何内容；报告环形缓冲在内存中且有界。裁决与拒绝写入仅日志的 `autoReview/*` 会话事件（信封 `ignorable: true`；不支持的宿主在首次追加前被探测出来并降级为内存镜像）。审查器提示词里的工具调用参数、**工具结果**与用户/代理文本会按键名、内联启发式与已知密钥形态（`sk-…`、GitHub PAT、AWS/Google key、JWT、PEM 私钥等）脱敏——但这是尽力而为，不是密钥扫描器。Phocinae 后端只把（脱敏后的）命令文本发给 loopback 端点——理由、转录与工作区路径都不发送；远程端点需显式设置 `phocinae.allowRemoteEndpoint`。
 
 </details>
 
@@ -492,7 +517,7 @@ config:
 <details>
 <summary>性能开销多大？</summary>
 
-生成式审查器是每个 `ai` 策略请求一次性 fork 的子代理，受 `reviewerTimeoutMs`（默认 60 s）截止约束；相同 `工具 + 参数` 指纹在 `verdictCacheTtlMs` 内直接复用裁决（仅当 `contextBudget.turns: 0`）。可选的 Phocinae 本地后端不需要 LLM 路由：单次前向 ≈21 ms（GPU 热态）/ ≈1.5 s（CPU 单线程），实测见「实测数据」。
+生成式审查器是每个 `ai` 策略请求启动一次的只读子代理（0.2.1+ 为 preset-composed activation，旧宿主为一次性 fork），受 `reviewerTimeoutMs`（默认 60 s）截止约束；相同 `工作区 + 工具 + 参数` 指纹在 `verdictCacheTtlMs` 内直接复用裁决（仅当 `contextBudget.turns: 0`）。可选的 Phocinae 本地后端不需要 LLM 路由：单次前向 ≈21 ms（GPU 热态）/ ≈1.5 s（CPU 单线程），实测见「实测数据」。
 
 </details>
 
@@ -502,10 +527,10 @@ config:
 - **失败关闭。** 每条异常路径（provider 缺失、能力缺口、启动拒绝、超时、非 `completed` 停止原因、缺失/畸形裁决、审计关联失败）都经由 `fallbackPolicy` 处理，默认 `rejected`——且拒绝会向模型反馈一条可审计的理由。`allow-once` 是无条件放行；它只用于接受该风险的无值守部署。
 - **只读审查器。** 审查器的 `toolFilter` 白名单（`read`/`glob`/`grep`）无法写入、编辑、运行 bash、访问网络或委派（`maxDepth` = 自身深度）。其会话日志被持久化且可审计。
 - **上下文隔离的审查器。** 审查器子代理的每一步都在官方 `agent/pre-step` 接缝上被过滤：只有它自己的提示词与它自己的只读工具结果能够进入。工作区指令文件（`AGENTS.md` / `CLAUDE.md`）与注入上下文的插件会在该接缝处被丢弃；**宿主自己的运行时上下文快照会在 `agent/pre-step` 之后被循环重新接纳，防火墙无法移除它，因此审查器能看到该快照。**这在任一 subagent provider 下都成立——这些注入方会向任何新建的 agent 会话重新注入，因此关闭它们的是这道过滤，而不是 provider 的选择。白名单按消息来源判定，所以声明了新来源类型的插件同样会被丢弃。
-- **敏感参数会被脱敏**（按键名匹配：`token`、`password`、`api_key`、`Authorization`、凭据、私钥……）后才进入审查器提示词；自由字符串参数还会额外经过一层内联启发式，掩掉 `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` 这几种写法以及 `Bearer`/`Basic` 方案——而命令行里的密钥通常正是这样出现的。该插件绝不会执行被审查的参数。两层都是尽力而为，不是密钥扫描器：旁边没有键名的裸密钥仍然可见，所以不要把参数值经不起展示给模型的工具交给 AI 审查。
+- **敏感参数与工具结果会被脱敏**（按键名匹配：`token`、`password`、`api_key`、`Authorization`、凭据、私钥……）后才进入审查器提示词；自由字符串参数还会额外经过一层内联启发式，掩掉 `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` 这几种写法以及 `Bearer`/`Basic` 方案——而命令行里的密钥通常正是这样出现的。**工具结果（例如 `cat .env` / `printenv` 的输出）也走同一层脱敏**，并额外匹配已知密钥形态（`sk-…`、`ghp_…`、`AKIA…`、JWT、PEM 私钥块等）。该插件绝不会执行被审查的参数。这些层都是尽力而为，不是密钥扫描器：旁边没有键名、形态也不可识别的裸密钥仍然可能可见，所以不要把参数值或输出经不起展示给模型的工具交给 AI 审查。
 - **硬禁用会自我解释。** `never` 工具或风险规则确定性拒绝，并记录一条仅日志的 `autoReview/rejection` 事件，然后把 `[auto-review-never]` 标记注入被拒绝的工具结果——模型学会该操作已被硬禁用，而不是重试（invariant 校验：标记 ⟺ 事件）。
 - **拒绝熔断器。** 一轮内连续拒绝会触发熔断（`consecutiveDenies` / 窗口内的 `windowDenies`），记录为仅日志的 `autoReview/circuit` 事件；后续请求按其 `action`（`delegate` / `reject` / `abort-turn`）处理。
-- **审查上下文是已呈现的 transcript。** `contextBudget` 把已呈现的会话内容喂给审查器。默认同路由审查模型时该内容停留在单一 provider 内；仅当你接受把该 transcript 呈现给另一 provider 时，才把 `reviewerModel` 配成别的 provider。
+- **审查上下文是已呈现的 transcript。** `contextBudget` 把已呈现的会话内容（用户/代理文本、工具调用参数、**工具结果**）喂给审查器；敏感值经过上述脱敏后才会外发。默认同路由审查模型时该内容停留在单一 provider 内；仅当你接受把该 transcript 呈现给另一 provider 时，才把 `reviewerModel` 配成别的 provider。
 - **`never` 在此层是单向的。** `never` 工具或风险规则会在人类审批链看到请求之前就拒绝——是锁定旋钮，不是默认。
 
 ## 权限与数据
@@ -516,7 +541,7 @@ config:
 
 ## 已知限制
 
-- **两种不同的暴露面，两种不同的解法——彼此不能互相替代。** *注入式*上下文（工作区指令文件、第三方插件注入）会被重新注入到任何新建的 agent 会话中；宿主运行时上下文快照在 pre-step 之后被重新接纳，明确不在防火墙承诺范围内，因此在 `reviewerProvider: fork` 与 `reviewerProvider: spawn` 下抵达审查器的内容完全相同——同一请求下实测逐字节一致。关闭它的是 `agent/pre-step` 来源过滤，且在两种 provider 下都有效；**仅切换到 `spawn` 并不能阻止工作区指令进入审查器。** 另一方面，`fork` 会用委派会话已完成的回合为子会话播种：那段历史已经是子会话自己的日志，而不是进入某一步的消息，因此过滤无法触及，只有 `spawn` 能避免，两者之间由审查器提示词的“不可信记录”围栏作为缓解。在上述两次追踪中，播种并未产生额外消息，因此其实际影响尚未量化。
+- **两种不同的暴露面，两种不同的解法——彼此不能互相替代。** *注入式*上下文（工作区指令文件、第三方插件注入）会被重新注入到任何新建的 agent 会话中；宿主运行时上下文快照在 pre-step 之后被重新接纳，明确不在防火墙承诺范围内，因此在 `reviewerProvider: fork` 与 `reviewerProvider: spawn` 下抵达审查器的内容完全相同——同一请求下实测逐字节一致。关闭它的是 `agent/pre-step` 来源过滤，且在两种 provider 下都有效；**仅切换到 `spawn` 并不能阻止工作区指令进入审查器。** 另一方面，`fork` 会用委派会话已完成的回合为子会话播种：那段历史已经是子会话自己的日志，而不是进入某一步的消息，因此过滤无法触及，只有 `spawn` 能避免，两者之间由审查器提示词的“不可信记录”围栏作为缓解。在上述两次追踪中，播种并未产生额外消息，因此其实际影响尚未量化。默认 preset 路径因此要求 preset-capable provider（`spawn`），这同时避免了播种；但显式配置 `reviewerProvider: fork` 且不使用 preset 时，该暴露面仍按上述分析存在。
 - 审查器需要可用的 LLM 路由（默认继承）；没有路由时，每次审查都会按 `fallbackPolicy` 回退——绝不会静默放行。
 - `reviewerTools` 中的名称必须是 profile 中已存在的全局工具；未知名称会使审查器子代理在最早点大声失败并回退。
 - 风险规则按各自的 `field` 匹配请求的 `reason`、`toolName` 或脱敏后的调用 `arguments`；其他条件应放入 `toolsPolicy.overrides`。

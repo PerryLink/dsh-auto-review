@@ -194,7 +194,7 @@ export interface CircuitBreakerConfig {
  * — it delegates to the human chain (or denies) per {@link onHighRisk}.
  */
 export interface RiskPolicyConfig {
-  /** The highest risk level an allow verdict may settle with. */
+  /** The highest risk level an allow verdict may settle with (default `medium`). */
   readonly maxAutoAllow: RiskLevel
   /** What happens to an allow verdict above the cap. */
   readonly onHighRisk: 'delegate' | 'deny'
@@ -229,9 +229,19 @@ export interface Config {
   toolsPolicy?: Partial<ToolsPolicyConfig>
   /** Risk rules matched (first match wins) against the request reason before the tool table. */
   riskRules?: RiskRuleConfig[]
-  /** Subagent provider name for the reviewer (default `fork`, the in-process fork backend). */
+  /**
+   * Subagent provider name for the reviewer (default `fork`, the in-process
+   * fork backend). `fork` inherits the parent's composition and cannot mount
+   * an Agent Preset; when a preset is in use (the bundled default, or an
+   * explicit {@link reviewerPreset}) and this field was left unset, the
+   * activation path substitutes the preset-capable `spawn` provider.
+   */
   reviewerProvider?: string
-  /** Reviewer Agent Preset id; required when the host only exposes startActivation. */
+  /**
+   * Reviewer Agent Preset id. Unset (the default) lets the plugin register and
+   * use its bundled read-only preset (`auto-review-reader`) on hosts that
+   * expose `agentPresets`; set it to override that composition.
+   */
   reviewerPreset?: string
   /** Reviewer model id; when unset the reviewer inherits the session agent's route. */
   reviewerModel?: string
@@ -260,9 +270,13 @@ export interface Config {
   /** Verdict deadline in milliseconds. Default 60000. */
   reviewerTimeoutMs?: number
   /**
-   * The reviewer's tool allow-list — read-only tools by default. The subagent
-   * `toolFilter` is an allow-list: anything not named here is invisible to
-   * and unexecutable by the reviewer child. Must be non-empty.
+   * The reviewer's tool allow-list — read-only tools by default. On the legacy
+   * `start` seam this becomes the subagent `toolFilter` allow-list: anything
+   * not named here is invisible to and unexecutable by the reviewer child.
+   * Must be non-empty. The activation path is scoped by an Agent Preset
+   * instead; the bundled `auto-review-reader` always exposes exactly
+   * `read`/`glob`/`grep` (use an explicit `reviewerPreset` for a different
+   * surface).
    */
   reviewerTools?: string[]
   /** Reviewer failure policy (see {@link FallbackPolicy}). Default `'rejected'`. */
@@ -329,6 +343,13 @@ export interface ResolvedConfig {
   readonly toolsPolicy: ToolsPolicyConfig
   readonly riskRules: readonly ResolvedRiskRule[]
   readonly reviewerProvider: string
+  /**
+   * Whether `reviewerProvider` was set by the user (not defaulted). The
+   * activation path may substitute a preset-capable provider (`spawn`) ONLY
+   * when the user left the field at its default: an explicit `fork` must not
+   * be silently overridden.
+   */
+  readonly reviewerProviderExplicit: boolean
   readonly reviewerPreset?: string | undefined
   readonly reviewerModel: string | undefined
   readonly reviewerModelProvider: string | undefined
@@ -399,7 +420,11 @@ export const Config: z<Config> = z.object({
     policy: POLICY,
     field: FIELD.default('reason'),
   })).default([]),
-  reviewerProvider: z.string().default('fork'),
+  // No schema default on purpose: `apply` must be able to tell an unset
+  // provider (where the activation path may substitute `spawn` for the
+  // bundled preset) from an explicit `fork`. `resolveConfig` applies the
+  // documented `fork` default for the resolved config.
+  reviewerProvider: z.string(),
   reviewerPreset: z.string(),
   reviewerModel: z.string(),
   reviewerModelProvider: z.string(),
@@ -427,9 +452,9 @@ export const Config: z<Config> = z.object({
     maxChars: z.number().default(4000),
   }).default({ turns: DEFAULT_CONTEXT_TURNS, maxChars: 4000 }),
   riskPolicy: z.object({
-    maxAutoAllow: RISK.default('high'),
+    maxAutoAllow: RISK.default('medium'),
     onHighRisk: z.union(['delegate', 'deny'] as const).default('delegate'),
-  }).default({ maxAutoAllow: 'high', onHighRisk: 'delegate' }),
+  }).default({ maxAutoAllow: 'medium', onHighRisk: 'delegate' }),
   circuitBreaker: z.object({
     consecutiveDenies: z.number().default(3),
     // The window defaults must stay reachable under the default
@@ -625,6 +650,7 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     },
     riskRules,
     reviewerProvider: config.reviewerProvider ?? 'fork',
+    reviewerProviderExplicit: config.reviewerProvider !== undefined,
     reviewerPreset: config.reviewerPreset,
     reviewerModel: config.reviewerModel ?? undefined,
     reviewerModelProvider: config.reviewerModelProvider ?? undefined,
@@ -642,7 +668,7 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     denyGuidance: config.denyGuidance ?? DEFAULT_DENY_GUIDANCE,
     contextBudget: { turns, maxChars: contextChars },
     riskPolicy: {
-      maxAutoAllow: config.riskPolicy?.maxAutoAllow ?? 'high',
+      maxAutoAllow: config.riskPolicy?.maxAutoAllow ?? 'medium',
       onHighRisk: config.riskPolicy?.onHighRisk ?? 'delegate',
     },
     circuitBreaker: {

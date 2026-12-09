@@ -16,6 +16,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import ApprovalService from '@deepseek-ai/dsh-user-approval'
 import type { ReviewerVerdict } from '../src/review.ts'
+import type { ReviewerPresetDefinition } from '../src/reviewer-preset.ts'
 import { createLiveSession } from './session-helpers.ts'
 
 /** Scripted reviewer behavior for the mock subagent provider. */
@@ -140,7 +141,12 @@ export function makeAgent(session: Session, injected: UserMessage[] = []): Agent
 export function makeSubagents(
   script: () => ScriptedReview,
   capabilities?: object,
-  options: { readonly withStart?: boolean; readonly withActivation?: boolean } = {},
+  options: {
+    readonly withStart?: boolean
+    readonly withActivation?: boolean
+    /** Extra named providers (for example a preset-capable `spawn`). */
+    readonly providers?: Record<string, object>
+  } = {},
 ): MockSubagents {
   const starts: { name: string; request: SubagentStartRequest }[] = []
   const activations: { provider: string; spec: MockActivationSpec }[] = []
@@ -160,6 +166,8 @@ export function makeSubagents(
   })()
   const service: MockSubagents = {
     getProvider(name: string): object | undefined {
+      const extra = options.providers?.[name]
+      if (extra !== undefined) return extra
       return name === 'mock' ? (capabilities ?? {}) : undefined
     },
     async start(name: string, request: SubagentStartRequest): Promise<SubagentRun> {
@@ -264,6 +272,30 @@ export function makeCommands(): MockCommands {
   }
 }
 
+/** Mock `ctx.agentPresets` registry: records every definition, returns a disposer. */
+export interface MockAgentPresets {
+  register(definition: ReviewerPresetDefinition): Promise<() => Promise<void>>
+  /** Every definition registered through this mock, in call order. */
+  readonly registered: ReviewerPresetDefinition[]
+}
+
+/**
+ * Build the mock preset registry the default-preset tests mount. Registering
+ * does not mount the child composition (that is the real registry's job); the
+ * tests assert the definition the plugin submits and the seam it dispatches.
+ * @returns the mock registry and its recorded definitions.
+ */
+export function makeAgentPresets(): MockAgentPresets {
+  const registered: ReviewerPresetDefinition[] = []
+  return {
+    registered,
+    register(definition: ReviewerPresetDefinition): Promise<() => Promise<void>> {
+      registered.push(definition)
+      return Promise.resolve(async () => undefined)
+    },
+  }
+}
+
 /** Everything a mounted harness hands back to a test. */
 export interface Harness {
   readonly ctx: Context
@@ -304,6 +336,12 @@ export async function mountHarness(
    * `inline-no-llm` (neither seam and no `llm` — the unavailable path).
    */
   seam: 'subagent' | 'activation' | 'inline' | 'inline-no-llm' = 'subagent',
+  options: {
+    /** Extra subagent providers beside the scripted `mock` (for example `spawn`). */
+    readonly providers?: Record<string, object>
+    /** Provide this as `ctx.agentPresets` (a real registry shape or {@link makeAgentPresets}). */
+    readonly agentPresets?: object
+  } = {},
 ): Promise<Harness> {
   const ctx = new Context()
   // Captured (and silenced) from before the mount: the config warnings this
@@ -322,6 +360,7 @@ export async function mountHarness(
   const subagents = makeSubagents(script, providerCapabilities, {
     withStart: seam === 'subagent',
     withActivation: seam === 'activation',
+    ...options.providers === undefined ? {} : { providers: options.providers },
   })
   const llm = makeLlm(script)
   const commands = makeCommands()
@@ -331,6 +370,7 @@ export async function mountHarness(
   if (seam !== 'inline-no-llm') ctx.provide('llm', llm as never)
   ctx.provide('commands', commands as never)
   ctx.provide('tools', {})
+  if (options.agentPresets !== undefined) ctx.provide('agentPresets', options.agentPresets as never)
   const plugin = await import('../src/index.ts')
   await ctx.plugin(plugin as unknown as import('@deepseek-ai/cordis').Plugin, {
     reviewerProvider: 'mock',

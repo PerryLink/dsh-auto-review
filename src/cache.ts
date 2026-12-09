@@ -20,12 +20,17 @@
 
 import { createHash } from 'node:crypto'
 import type { RiskLevel } from './config.ts'
+import type { ReviewerPath } from './events.ts'
 
 /** The verdict a cache entry replays — exactly the reviewer's closed decision vocabulary. */
 export interface CachedVerdict {
   readonly decision: 'allow' | 'deny'
   readonly reason: string
   readonly riskLevel?: RiskLevel
+  /** The path that originally produced the cached verdict, replayed into the audit. */
+  readonly reviewerPath?: ReviewerPath
+  /** The provider that originally produced the cached verdict, when a child did. */
+  readonly reviewerProvider?: string
 }
 
 /**
@@ -84,16 +89,23 @@ export function canonicalArguments(value: unknown): string {
 }
 
 /**
- * The same-fingerprint verdict cache key: SHA-256 of `toolName` and the
- * canonicalized arguments. Only the digest is produced — no plaintext
- * argument survives this function.
+ * The same-fingerprint verdict cache key: SHA-256 of the WORKSPACE, `toolName`
+ * and the canonicalized arguments. Only the digest is produced — no plaintext
+ * argument or path survives this function.
+ *
+ * The workspace is part of the key because the reviewer judges an action in
+ * the context of the session that proposed it: the same `bash` command is a
+ * different action under two workspaces. Without it, an allow observed in a
+ * trusted directory could be replayed for 60 s in a sensitive one.
  * @param toolName - the pending tool call's name.
  * @param rawArguments - the presented call arguments as raw JSON text, or
  *   undefined when the log lacks them.
+ * @param workspace - the requesting session's cwd (its workspace root), or
+ *   the empty string when the header carries none.
  * @returns the hex digest, or undefined when the arguments are absent or
  *   unparseable (the caller must then skip the cache, preserving fail-closed).
  */
-export function fingerprint(toolName: string, rawArguments: string | undefined): string | undefined {
+export function fingerprint(toolName: string, rawArguments: string | undefined, workspace: string): string | undefined {
   if (rawArguments === undefined) return undefined
   let parsed: unknown
   try {
@@ -107,7 +119,7 @@ export function fingerprint(toolName: string, rawArguments: string | undefined):
   } catch {
     return undefined
   }
-  return createHash('sha256').update(`${toolName}\u0000${canonical}`, 'utf8').digest('hex')
+  return createHash('sha256').update(`${workspace}\u0000${toolName}\u0000${canonical}`, 'utf8').digest('hex')
 }
 
 /** Construction parameters for a {@link VerdictCache}. */

@@ -19,11 +19,12 @@ import { readToolResult, toolResultText } from './session-message.ts'
 import type { ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-subagent'
 import { assertObjectJsonSchema, type ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
-import type { AutoReviewFallback, PresentedCall, PresentedCallSource } from './events.ts'
+import type { AutoReviewFallback, PresentedCall, PresentedCallSource, ReviewerPath } from './events.ts'
 import { AutoReviewCircuitId, AutoReviewRejectionId, AutoReviewVerdictId, resolvePresentedCall } from './events.ts'
 import type { ContextBudgetConfig, ResolvedConfig, RiskLevel } from './config.ts'
 import type { ReviewerChildren } from './isolation.ts'
 import { runPhocinaeReview, type PhocinaeEvidence } from './phocinae.ts'
+import { BUNDLED_REVIEWER_PRESET, type BundledReviewerPreset } from './reviewer-preset.ts'
 import {
   buildReviewerActivationSpec,
   reviewerSubagentSeam,
@@ -40,6 +41,10 @@ export interface ReviewerVerdict {
   readonly reviewerSessionId?: SessionId
   /** The explicitly configured reviewer model, when one was set. */
   readonly model?: string
+  /** Which reviewer path produced this verdict (see {@link ReviewerPath}). */
+  readonly reviewerPath?: ReviewerPath
+  /** The subagent provider that actually ran the reviewer, when a child did. */
+  readonly reviewerProvider?: string
 }
 
 /**
@@ -51,6 +56,10 @@ export interface ReviewFailure {
   readonly error: string
   readonly reviewerSessionId?: SessionId
   readonly model?: string
+  /** Which reviewer path failed (see {@link ReviewerPath}). */
+  readonly reviewerPath?: ReviewerPath
+  /** The subagent provider the failed path used, when it named one. */
+  readonly reviewerProvider?: string
 }
 
 /** The closed result of one review attempt. */
@@ -113,9 +122,62 @@ export function redactInlineSecrets(text: string): string {
 }
 
 /**
+ * Known credential SHAPES, matched anywhere in free-form text. This is the
+ * second redaction pass: the inline pass needs a neighbouring key name, so a
+ * key pasted bare — a `cat .env` output line, a token echoed by a failing
+ * command, an `Authorization` value already stripped of its key — survives it.
+ * The patterns are deliberately format-anchored (prefix + fixed shape) rather
+ * than entropy heuristics: a false positive only costs the reviewer one piece
+ * of context, while a false negative would disclose a live credential.
+ *
+ * This remains best-effort: an invented or truncated credential with no
+ * recognizable shape is not detected (the same documented limit as the inline
+ * pass). The privacy statement names that limit instead of claiming total
+ * redaction.
+ */
+const KNOWN_SECRET_SHAPES: readonly RegExp[] = [
+  // OpenAI-style and compatible API keys (`sk-…`, `sk-proj-…`).
+  /\bsk-[A-Za-z0-9_-]{16,}\b/gu,
+  // GitHub PATs and app/install tokens.
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gu,
+  // AWS access-key ids.
+  /\bAKIA[0-9A-Z]{16}\b/gu,
+  // Google API keys.
+  /\bAIza[0-9A-Za-z_-]{35}\b/gu,
+  // Slack tokens.
+  /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/gu,
+  // JSON Web Tokens (header.payload.signature, base64url).
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/gu,
+  // PEM private-key blocks (multi-line).
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gu,
+]
+
+/**
+ * Mask credentials with a recognizable format anywhere in a string.
+ * @param text - the free-form text to filter.
+ * @returns the text with every known credential shape masked.
+ */
+export function redactKnownSecretShapes(text: string): string {
+  let redacted = text
+  for (const shape of KNOWN_SECRET_SHAPES) redacted = redacted.replace(shape, REDACTED)
+  return redacted
+}
+
+/**
+ * The full best-effort redaction applied to every piece of reviewer evidence:
+ * known credential shapes first, then the key-adjacent inline pass. Both
+ * passes are idempotent, so applying this to already-sanitized text is safe.
+ * @param text - the free-form text to redact.
+ * @returns the redacted text.
+ */
+export function redactReviewerText(text: string): string {
+  return redactInlineSecrets(redactKnownSecretShapes(text))
+}
+
+/**
  * Recursively redact sensitive values from a JSON value: any object key
  * matching {@link SENSITIVE_KEY_PATTERN} has its value replaced, and any
- * free-form string is passed through {@link redactInlineSecrets}.
+ * free-form string is passed through {@link redactReviewerText}.
  * @param value - the detached JSON value to sanitize.
  * @returns a detached copy with sensitive values redacted.
  */
@@ -128,7 +190,7 @@ export function sanitizeArguments(value: unknown): unknown {
     }
     return copy
   }
-  if (typeof value === 'string') return redactInlineSecrets(value)
+  if (typeof value === 'string') return redactReviewerText(value)
   return value
 }
 
@@ -261,22 +323,25 @@ function contentText(content: readonly ContentBlock[]): string {
 /** One transcript event rendered as a compact line, or undefined when the event carries no usable text. */
 function contextLine(event: SessionEvent): string | undefined {
   switch (event.type) {
-    case 'user/message': return `[user] ${truncate(contentText(event.data.content), CONTEXT_LINE_BUDGET)}`
-    case 'assistant/message': return `[agent] ${truncate(contentText(event.data.message.content), CONTEXT_LINE_BUDGET)}`
+    case 'user/message': return `[user] ${truncate(redactReviewerText(contentText(event.data.content)), CONTEXT_LINE_BUDGET)}`
+    case 'assistant/message': return `[agent] ${truncate(redactReviewerText(contentText(event.data.message.content)), CONTEXT_LINE_BUDGET)}`
     case 'tool/call': {
-      // The same inline-secret pass the pending call gets in
-      // `sanitizeArguments`. This line is bounded by CONTEXT_LINE_BUDGET but it
-      // is NOT truncated evidence (it is not the call the reviewer is judging),
-      // so it is redacted rather than disclosed.
-      const args = redactInlineSecrets(event.data.arguments)
+      // The same redaction pass the pending call gets in `sanitizeArguments`.
+      // This line is bounded by CONTEXT_LINE_BUDGET but it is NOT truncated
+      // evidence (it is not the call the reviewer is judging), so it is
+      // redacted rather than disclosed.
+      const args = redactReviewerText(event.data.arguments)
       return `[tool call ${event.data.name}] ${truncate(args, CONTEXT_LINE_BUDGET)}`
     }
     case 'tool/result': {
       // The result shape differs by host line (V4 first-class tool message vs
       // the retired V3 `tool-result` wrapper); `readToolResult` reads both.
+      // Tool OUTPUT is the biggest secret carrier in a transcript (`cat .env`,
+      // `printenv`, a failing command echoing its environment), so it gets the
+      // full redaction pass rather than entering the reviewer prompt verbatim.
       const result = readToolResult(event.data.message)
       if (result === undefined) return undefined
-      const text = toolResultText(result)
+      const text = redactReviewerText(toolResultText(result))
       return text === '' ? undefined : `[tool result] ${truncate(text, CONTEXT_LINE_BUDGET)}`
     }
     default: return undefined
@@ -287,10 +352,12 @@ function contextLine(event: SessionEvent): string | undefined {
  * Build the compact-transcript section for the reviewer: the tail of the
  * session's user/assistant messages and tool calls/results, most recent
  * last, bounded by {@link ContextBudgetConfig}. `turns: 0` yields an empty
- * section. Tool-call arguments pass through {@link redactInlineSecrets} and
- * tool-result text enters verbatim — both are already-presented transcript
- * content, and the pending request's own call is redacted separately in
- * {@link renderCallContext}.
+ * section. Every transcript line passes through {@link redactReviewerText}:
+ * tool-call arguments, TOOL RESULTS (which may be a `cat .env` or `printenv`
+ * dump), and the user/assistant text. Redaction is best-effort by
+ * construction — see that function — so the privacy statement says the
+ * transcript is redacted, not that it can never contain a secret. The pending
+ * request's own call is redacted separately in {@link renderCallContext}.
  *
  * The character budget is spent from the NEWEST line backwards, so an
  * over-budget transcript loses its oldest lines. Truncating the joined text
@@ -519,6 +586,8 @@ export function buildPhocinaeEvidence(
  *   answerer can refuse the child's own approval asks while the review runs
  *   and the context firewall knows whose steps to strip.
  * @param override - a pending human one-shot override, when one applies.
+ * @param bundledPreset - the mount's bundled read-only preset provisioner
+ *   (absent in unit tests that call this function directly).
  * @returns the verdict or the failure.
  */
 export async function runReview(
@@ -527,12 +596,14 @@ export async function runReview(
   request: ApprovalRequest,
   reviewerSessions: ReviewerChildren,
   override?: OverrideContext,
+  bundledPreset?: BundledReviewerPreset,
 ): Promise<ReviewResolution> {
   // The local decision service needs neither `subagents` nor `llm`: it is a
   // plain HTTP call to a loopback process. Checked first so an offline or
   // key-less deployment never falls into the generative path.
   if (config.reviewerBackend === 'phocinae') {
-    return runPhocinaeReview(buildPhocinaeEvidence(request, override), config, request.signal)
+    const resolution = await runPhocinaeReview(buildPhocinaeEvidence(request, override), config, request.signal)
+    return { ...resolution, reviewerPath: 'phocinae', reviewerProvider: 'phocinae' }
   }
   // Three reviewer paths, because the host moved twice: dsh <= 0.2.1-alpha
   // exposes the one-shot child (`start`, structured capture + tool allow-list);
@@ -540,24 +611,124 @@ export async function runReview(
   // `toolFilter`; and a host may expose neither seam at all. The old call is
   // revivable only where it still exists. On an activation host the preset is
   // what keeps the reviewer read-only: without it the child would inherit the
-  // parent's tool surface, so the third path is the tool-less model call.
+  // parent's tool surface, so the third path is the tool-less model call. A
+  // stock install gets that preset from {@link BundledReviewerPreset}; an
+  // explicit `reviewerPreset` always wins, and a preset-capable provider is
+  // selected only when the configured one cannot mount a preset (`fork`
+  // advertises `agentPreset: false` because it inherits the parent's
+  // composition).
   //
   // All seams are detected at call time rather than declared in `inject`: a
   // host that offers a child seam never needs `llm` mounted, and making it a
   // hard dependency would stop the plugin from loading there at all.
   const seam = reviewerSubagentSeam(ctx)
-  const activation = typeof seam.startActivation === 'function' && config.reviewerPreset !== undefined
-  if (activation || typeof seam.start === 'function') {
-    return runReviewStructured(seam, config, request, reviewerSessions, activation, override)
+  const plan = await planReview(ctx, seam, config, bundledPreset)
+  if (plan.kind === 'activation' || plan.kind === 'legacy-child') {
+    return runReviewStructured(seam, config, request, reviewerSessions, plan, override)
+  }
+  if (plan.kind === 'unusable') {
+    return {
+      fallback: 'unavailable',
+      error: plan.error,
+      reviewerPath: plan.reviewerPath,
+      reviewerProvider: plan.reviewerProvider,
+    }
   }
   const llm = ctx.get('llm')
   if (llm === undefined) {
     return {
       fallback: 'unavailable',
       error: 'auto-review: the host offers neither a usable subagent seam nor llm, so the reviewer cannot run',
+      reviewerPath: 'inline',
+      reviewerProvider: 'inline:llm',
     }
   }
   return runReviewInline(llm, config, request, override)
+}
+
+/**
+ * The provider that can mount a read-only Agent Preset for the reviewer: the
+ * configured one when it advertises `agentPreset`, otherwise `spawn` when the
+ * provider was left at its default and the host registers it. `fork` inherits
+ * the parent's composition (`agentPreset: false`) and therefore cannot scope
+ * the reviewer's tools, so a bare `reviewerPreset` on the default provider
+ * must find another backend or fail.
+ * @param seam - the structural `ctx.subagents` view.
+ * @param config - resolved config (configured provider + whether the user set it).
+ * @returns the provider name to use, or undefined when none can mount a preset.
+ */
+export function presetCapableProvider(seam: ReviewerSubagentSeam, config: ResolvedConfig): string | undefined {
+  const configured = seam.getProvider(config.reviewerProvider)
+  // An absent capability bag means a mock/structurally minimal provider; the
+  // service validates the request at start time either way.
+  if (configured !== undefined && configured.capabilities?.agentPreset !== false && configured.inheritsParentContext !== true) {
+    return config.reviewerProvider
+  }
+  if (config.reviewerProviderExplicit) return undefined
+  if (config.reviewerProvider === 'spawn') return undefined
+  const spawn = seam.getProvider('spawn')
+  if (spawn !== undefined && spawn.capabilities?.agentPreset !== false && spawn.inheritsParentContext !== true) return 'spawn'
+  return undefined
+}
+
+/** One resolved reviewer dispatch plan, decided before any prompt is built. */
+type ReviewPlan =
+  | { readonly kind: 'activation'; readonly provider: string; readonly preset: string }
+  | { readonly kind: 'legacy-child'; readonly provider: string }
+  | { readonly kind: 'inline' }
+  | {
+    readonly kind: 'unusable'
+    readonly reviewerPath: ReviewerPath
+    readonly reviewerProvider: string
+    readonly error: string
+  }
+
+/**
+ * Decide which reviewer path this request takes, and which preset/provider it
+ * may use. On an activation host with no explicit `reviewerPreset`, the
+ * bundled read-only preset is registered on demand; if the host has no preset
+ * registry or no preset-capable provider, the plan degrades to the tool-less
+ * inline reviewer instead of starting a child with the parent's tools.
+ * @param ctx - the plugin context (the optional preset registry + subagent seam).
+ * @param seam - the structural `ctx.subagents` view.
+ * @param config - resolved config.
+ * @param bundledPreset - the mount's bundled preset provisioner, when present.
+ * @returns the dispatch plan.
+ */
+async function planReview(
+  ctx: Context,
+  seam: ReviewerSubagentSeam,
+  config: ResolvedConfig,
+  bundledPreset?: BundledReviewerPreset,
+): Promise<ReviewPlan> {
+  if (typeof seam.startActivation !== 'function') {
+    return typeof seam.start === 'function'
+      ? { kind: 'legacy-child', provider: config.reviewerProvider }
+      : { kind: 'inline' }
+  }
+  let preset = config.reviewerPreset
+  if (preset === undefined && bundledPreset !== undefined) {
+    if (await bundledPreset.ensure(ctx) === 'registered') preset = BUNDLED_REVIEWER_PRESET
+  }
+  if (preset !== undefined) {
+    const provider = presetCapableProvider(seam, config)
+    if (provider !== undefined) return { kind: 'activation', provider, preset }
+    // A user who named a preset explicitly asked for a read-only child; fail
+    // closed with an actionable error instead of silently running the weaker
+    // inline reviewer.
+    if (config.reviewerPreset !== undefined) {
+      return {
+        kind: 'unusable',
+        reviewerPath: 'activation',
+        reviewerProvider: config.reviewerProvider,
+        error: `reviewerPreset ${JSON.stringify(config.reviewerPreset)} requires a preset-capable subagent provider, but "${config.reviewerProvider}" does not support agentPreset; set reviewerProvider to "spawn" (fork inherits the parent composition)`,
+      }
+    }
+    // The bundled preset exists but no provider can mount it: fall through to
+    // the tool-less reviewer, which is weaker but still read-only.
+    return { kind: 'inline' }
+  }
+  return { kind: 'inline' }
 }
 
 /** Agent options for the reviewer child/activation: model, LLM provider, and effort when configured. */
@@ -582,8 +753,7 @@ function reviewerAgentOptions(config: ResolvedConfig): { agentOptions?: Reviewer
  * @param reviewerSessions - the mount's reviewer-child registry, so the
  *   answerer can refuse the child's own approval asks while the review runs
  *   and the context firewall knows whose steps to strip.
- * @param activation - true when {@link runReview} selected the activation seam
- *   (which requires {@link ResolvedConfig.reviewerPreset}).
+ * @param plan - the activation or legacy-child dispatch plan.
  * @param override - a pending human one-shot override, when one applies.
  * @returns the verdict or the failure.
  */
@@ -592,25 +762,53 @@ async function runReviewStructured(
   config: ResolvedConfig,
   request: ApprovalRequest,
   reviewerSessions: ReviewerChildren,
-  activation: boolean,
+  plan: Extract<ReviewPlan, { kind: 'activation' | 'legacy-child' }>,
   override?: OverrideContext,
 ): Promise<ReviewResolution> {
-  const provider = config.reviewerProvider
+  const activation = plan.kind === 'activation'
+  const provider = plan.provider
+  const reviewerPath: ReviewerPath = activation ? 'activation' : 'legacy-child'
   const providerInfo = seam.getProvider(provider)
   if (providerInfo === undefined) {
-    return { fallback: 'unavailable', error: `subagent provider "${provider}" is not registered` }
+    return {
+      fallback: 'unavailable',
+      error: `subagent provider "${provider}" is not registered`,
+      reviewerPath,
+      reviewerProvider: provider,
+    }
   }
   const capabilities = providerInfo.capabilities
   // Absent capabilities (mock providers) skip the precheck; the service
   // rejects unsupported requests at start time either way.
   if (capabilities?.outputSchema === false) {
-    return { fallback: 'unavailable', error: `subagent provider "${provider}" does not support outputSchema, which the structured verdict requires` }
+    return {
+      fallback: 'unavailable',
+      error: `subagent provider "${provider}" does not support outputSchema, which the structured verdict requires`,
+      reviewerPath,
+      reviewerProvider: provider,
+    }
   }
   // `toolFilter` exists only on the legacy seam; the activation face is scoped
   // by the preset instead, so a provider that dropped the old capability must
   // not be rejected here.
   if (!activation && capabilities?.toolFilter === false) {
-    return { fallback: 'unavailable', error: `subagent provider "${provider}" does not support toolFilter, which the read-only reviewer face requires` }
+    return {
+      fallback: 'unavailable',
+      error: `subagent provider "${provider}" does not support toolFilter, which the read-only reviewer face requires`,
+      reviewerPath,
+      reviewerProvider: provider,
+    }
+  }
+  // Independent of the plan: a provider that cannot mount a preset must never
+  // receive one (the host would reject it, but the reviewer should not depend
+  // on that error surfacing as a schema/start failure).
+  if (activation && (capabilities?.agentPreset === false || providerInfo.inheritsParentContext === true)) {
+    return {
+      fallback: 'unavailable',
+      error: `subagent provider "${provider}" cannot mount an independent agentPreset (it inherits the parent composition), which the read-only reviewer preset requires`,
+      reviewerPath,
+      reviewerProvider: provider,
+    }
   }
   const promptText = buildReviewPrompt(request, config, override)
   const prompt: ContentBlock[] = [{ type: 'text', text: promptText }]
@@ -634,6 +832,8 @@ async function runReviewStructured(
   const failure = (fallback: AutoReviewFallback, error: string): ReviewFailure => ({
     fallback,
     error,
+    reviewerPath,
+    reviewerProvider: provider,
     ...reviewerSessionId !== undefined ? { reviewerSessionId } : {},
     ...model !== undefined ? { model } : {},
   })
@@ -644,8 +844,8 @@ async function runReviewStructured(
       // this branch without one rather than handing the reviewer the parent's
       // full tool surface.
       const startActivation = seam.startActivation
-      if (startActivation === undefined || config.reviewerPreset === undefined) {
-        return failure('unavailable', 'the host uses subagents.startActivation; set reviewerPreset to a read-only Agent Preset (reviewerProvider fork cannot scope tools here)')
+      if (startActivation === undefined || plan.kind !== 'activation') {
+        return failure('unavailable', 'the host uses subagents.startActivation but no read-only Agent Preset was selected')
       }
       const started = await startActivation(buildReviewerActivationSpec({
         provider,
@@ -656,7 +856,7 @@ async function runReviewStructured(
         // The cap equals the reviewer's OWN computed depth (parent depth + 1):
         // the reviewer may run, but any child it tries to spawn would exceed it.
         maxDepth: (request.agent.session.header.delegationDepth ?? 0) + 1,
-        agentPreset: config.reviewerPreset,
+        agentPreset: plan.preset,
         ...reviewerAgentOptions(config),
         signal: controller.signal,
       }))
@@ -701,6 +901,8 @@ async function runReviewStructured(
     }
     return {
       ...verdict,
+      reviewerPath,
+      reviewerProvider: provider,
       ...reviewerSessionId !== undefined ? { reviewerSessionId } : {},
       ...model !== undefined ? { model } : {},
     }
@@ -746,7 +948,12 @@ async function runReviewInline(
 ): Promise<ReviewResolution> {
   const route = latestReviewerRoute(request.agent.session)
   if (route === undefined) {
-    return { fallback: 'unavailable', error: 'auto-review: no request-header route is available for the reviewer' }
+    return {
+      fallback: 'unavailable',
+      error: 'auto-review: no request-header route is available for the reviewer',
+      reviewerPath: 'inline',
+      reviewerProvider: 'inline:llm',
+    }
   }
   const model = config.reviewerModel ?? route.model
   const promptText = buildReviewPrompt(request, config, override, 'text')
@@ -760,7 +967,13 @@ async function runReviewInline(
     controller.abort()
   }
   request.signal?.addEventListener('abort', onAbort, { once: true })
-  const failure = (fallback: AutoReviewFallback, error: string): ReviewFailure => ({ fallback, error, model })
+  const failure = (fallback: AutoReviewFallback, error: string): ReviewFailure => ({
+    fallback,
+    error,
+    model,
+    reviewerPath: 'inline',
+    reviewerProvider: 'inline:llm',
+  })
   try {
     const assembler = new BlockAssembler()
     let finish: Extract<StreamChunk, { type: 'finish' }> | undefined
@@ -802,7 +1015,7 @@ async function runReviewInline(
     }
     const verdict = parseVerdict(parsed, config.reasonMaxChars)
     if (verdict === undefined) return failure('schema', 'reviewer returned no valid structured verdict')
-    return { ...verdict, model }
+    return { ...verdict, model, reviewerPath: 'inline', reviewerProvider: 'inline:llm' }
   } catch (error: unknown) {
     if (timedOut) return failure('timeout', `reviewer exceeded ${config.reviewerTimeoutMs} ms`)
     if (request.signal?.aborted === true) {

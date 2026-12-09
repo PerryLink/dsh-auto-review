@@ -57,9 +57,12 @@ import {
   type RejectionAppend,
   type StateAppend,
   type VerdictAppend,
+  type ReviewerPath,
 } from './events.ts'
-import { isReviewFailure, newCircuitId, newRejectionId, newVerdictId, runReview, sanitizedArgumentsText, truncate } from './review.ts'
+import { isReviewFailure, newCircuitId, newRejectionId, newVerdictId, presetCapableProvider, runReview, sanitizedArgumentsText, truncate } from './review.ts'
 import type { OverrideContext, ReviewFailure, ReviewResolution } from './review.ts'
+import { BUNDLED_REVIEWER_PRESET, BundledReviewerPreset, hasAgentPresets } from './reviewer-preset.ts'
+import { reviewerSubagentSeam } from './subagent-compat.ts'
 
 /** Structured receipt independent of the host's custom session-event support. */
 export interface ReviewReceipt {
@@ -78,6 +81,7 @@ export interface ReviewReceipt {
   configuredReviewerModelProvider?: string
   reviewerModel?: string
   reviewerSessionId?: string
+  reviewerPath?: ReviewerPath
   durationMs?: number
   delegationReason?: string
   escalation?: 'risk-policy'
@@ -276,6 +280,8 @@ export class AutoReviewRuntime {
   constructor(
     private readonly ctx: Context,
     readonly config: ResolvedConfig,
+    /** The bundled read-only preset provisioner (absent in unit mounts). */
+    private readonly reviewerPreset?: BundledReviewerPreset,
   ) {
     this.cache = new VerdictCache({ ttlMs: config.verdictCacheTtlMs, maxEntries: config.verdictCacheMaxEntries })
   }
@@ -284,12 +290,19 @@ export class AutoReviewRuntime {
 
   /**
    * The `provider` recorded in the verdict audit event: the subagent provider
-   * on the generative path, or `phocinae` when the local decision service
-   * answered. The audit must not claim a subagent ran when none did.
-   * @returns the provider label for this mount's reviewer backend.
+   * that actually ran the reviewer, `inline:llm` for the tool-less call, or
+   * `phocinae` for the local decision service. The audit must not claim a
+   * subagent ran when none did — nor name `fork` when `spawn` was selected.
+   * @param path - the reviewer path that produced (or failed to produce) the verdict.
+   * @param actual - the subagent provider the resolution carried, when it named one.
+   * @returns the provider label for the audit event.
    */
-  private reviewerProviderName(): string {
-    return this.config.reviewerBackend === 'phocinae' ? 'phocinae' : this.config.reviewerProvider
+  private reviewerProviderName(path: ReviewerPath, actual?: string): string {
+    switch (path) {
+      case 'phocinae': return 'phocinae'
+      case 'inline': return 'inline:llm'
+      default: return actual ?? this.config.reviewerProvider
+    }
   }
 
   /**
@@ -716,11 +729,12 @@ export class AutoReviewRuntime {
 
   /**
    * The same-fingerprint cache key for a pending request, or undefined when
-   * the verdict is not replayable from `tool + arguments` alone: the cache is
-   * disabled (`verdictCacheTtlMs: 0`), the reviewer transcript is enabled
-   * (the verdict depends on session context), or the log lacks a parseable
-   * presented call. The caller also bypasses the cache for a pending human
-   * override, which changes the reviewer's evidence.
+   * the verdict is not replayable from `workspace + tool + arguments` alone:
+   * the cache is disabled (`verdictCacheTtlMs: 0`), the reviewer transcript is
+   * enabled (the verdict depends on session context), or the log lacks a
+   * parseable presented call. The caller also bypasses the cache for a pending
+   * human override, which changes the reviewer's evidence. The workspace is
+   * part of the key so an allow in one directory cannot be replayed in another.
    * @param request - the pending approval request.
    * @returns the fingerprint, or undefined to skip the cache (fail-closed:
    *   the request then runs the reviewer as before).
@@ -734,7 +748,7 @@ export class AutoReviewRuntime {
     // `run_code` row is shared by every sub-call in the program, so two
     // different inner calls would collide on one cached verdict.
     if (lookup.outcome !== 'found' || lookup.call.callId !== String(request.callId)) return undefined
-    return fingerprint(request.toolName, lookup.call.argumentsText)
+    return fingerprint(request.toolName, lookup.call.argumentsText, request.agent.session.header.cwd ?? '')
   }
 
   /**
@@ -764,23 +778,27 @@ export class AutoReviewRuntime {
         resolution = { ...hit }
         cached = true
       } else {
-        resolution = await runReview(this.ctx, this.config, request, this.reviewerSessions, override)
+        resolution = await runReview(this.ctx, this.config, request, this.reviewerSessions, override, this.reviewerPreset)
         if (!isReviewFailure(resolution)) {
           this.cache.set(cacheKey, {
             decision: resolution.decision,
             reason: resolution.reason,
             ...resolution.riskLevel !== undefined ? { riskLevel: resolution.riskLevel } : {},
+            ...resolution.reviewerPath !== undefined ? { reviewerPath: resolution.reviewerPath } : {},
+            ...resolution.reviewerProvider !== undefined ? { reviewerProvider: resolution.reviewerProvider } : {},
           }, started)
         }
       }
     } else {
-      resolution = await runReview(this.ctx, this.config, request, this.reviewerSessions, override)
+      resolution = await runReview(this.ctx, this.config, request, this.reviewerSessions, override, this.reviewerPreset)
     }
     const durationMs = Date.now() - started
     if (isReviewFailure(resolution)) {
       return this.finish(request, approvalId, resolution, next, durationMs, receipt)
     }
     const reviewId = newVerdictId()
+    const reviewerPath: ReviewerPath = resolution.reviewerPath ?? 'inline'
+    const reviewerProvider = this.reviewerProviderName(reviewerPath, resolution.reviewerProvider)
     const overridden = resolution.decision === 'allow'
       && resolution.riskLevel !== undefined
       && riskExceeds(resolution.riskLevel, this.config.riskPolicy.maxAutoAllow)
@@ -806,6 +824,7 @@ export class AutoReviewRuntime {
       if (resolution.reviewerSessionId !== undefined) {
         receipt.reviewerSessionId = String(resolution.reviewerSessionId)
       }
+      receipt.reviewerPath = reviewerPath
       receipt.durationMs = durationMs
       if (outcome === undefined) {
         receipt.delegationReason = 'risk-policy'
@@ -818,7 +837,8 @@ export class AutoReviewRuntime {
         approvalId,
         toolName: request.toolName,
         ...request.callId !== undefined ? { callId: request.callId } : {},
-        provider: this.reviewerProviderName(),
+        provider: reviewerProvider,
+        reviewerPath,
         ...resolution.model !== undefined ? { model: resolution.model } : {},
         ...resolution.reviewerSessionId !== undefined ? { reviewerSessionId: resolution.reviewerSessionId } : {},
         durationMs,
@@ -889,6 +909,8 @@ export class AutoReviewRuntime {
     receipt?: ReviewReceipt,
   ): Promise<ApprovalOutcome> {
     const outcome = this.fallbackOutcome(failure)
+    const reviewerPath: ReviewerPath = failure.reviewerPath ?? 'inline'
+    const reviewerProvider = this.reviewerProviderName(reviewerPath, failure.reviewerProvider)
     if (receipt !== undefined) {
       receipt.category = failure.fallback === 'cancelled' ? 'cancelled' : 'fault'
       receipt.reason = failure.error
@@ -902,6 +924,7 @@ export class AutoReviewRuntime {
       if (failure.reviewerSessionId !== undefined) {
         receipt.reviewerSessionId = String(failure.reviewerSessionId)
       }
+      receipt.reviewerPath = reviewerPath
       receipt.durationMs = durationMs
       receipt.fallback = failure.fallback
     }
@@ -918,7 +941,8 @@ export class AutoReviewRuntime {
           approvalId,
           toolName: request.toolName,
           ...request.callId !== undefined ? { callId: request.callId } : {},
-          provider: this.reviewerProviderName(),
+          provider: reviewerProvider,
+          reviewerPath,
           ...failure.model !== undefined ? { model: failure.model } : {},
           ...failure.reviewerSessionId !== undefined ? { reviewerSessionId: failure.reviewerSessionId } : {},
           durationMs,
@@ -1124,6 +1148,49 @@ export class AutoReviewRuntime {
   }
 
   /**
+   * The reviewer path `/auto-review status` reports, decided without starting
+   * a review. On an activation host a usable read-only preset AND a
+   * preset-capable provider make the path `activation`; otherwise the reviewer
+   * falls back to the tool-less `inline` call and the status marks it
+   * degraded. Legacy hosts report their one-shot child, and the Phocinae
+   * backend reports its local service.
+   * @returns the path, whether it is degraded, the preset in use, and an
+   *   optional explanation for the degraded state.
+   */
+  private reviewerStatus(): { path: ReviewerPath; degraded: boolean; preset?: string; detail?: string } {
+    if (this.config.reviewerBackend === 'phocinae') return { path: 'phocinae', degraded: false }
+    const seam = reviewerSubagentSeam(this.ctx)
+    if (typeof seam.startActivation === 'function') {
+      // `available` is optimistic while provisioning settles; if the registry
+      // appeared after mount, retry the (memoized, retryable) registration so
+      // the reported path reflects what the next review will use.
+      if (this.reviewerPreset !== undefined && !this.reviewerPreset.available && hasAgentPresets(this.ctx)) {
+        void this.reviewerPreset.ensure(this.ctx)
+      }
+      const preset = this.config.reviewerPreset
+        ?? (this.reviewerPreset?.availableOn(this.ctx) === true ? BUNDLED_REVIEWER_PRESET : undefined)
+      if (preset !== undefined && presetCapableProvider(seam, this.config) !== undefined) {
+        return { path: 'activation', degraded: false, preset }
+      }
+      if (preset !== undefined && this.config.reviewerPreset !== undefined) {
+        // An explicit preset with a provider that cannot mount it: every
+        // review fails closed through fallbackPolicy (see planReview).
+        return {
+          path: 'activation',
+          degraded: true,
+          preset,
+          detail: `subagent provider "${this.config.reviewerProvider}" does not support agentPreset, so no review can run; set reviewerProvider to "spawn" or another preset-capable backend`,
+        }
+      }
+      // A bundled preset that cannot be mounted by the configured provider:
+      // planReview falls through to the tool-less call, so report inline.
+      return { path: 'inline', degraded: true }
+    }
+    if (typeof seam.start === 'function') return { path: 'legacy-child', degraded: false }
+    return { path: 'inline', degraded: false }
+  }
+
+  /**
    * Execute the `/auto-review` command: `on` / `off` write the durable
    * `autoReview/state` override (surviving restore) and inject a switch
    * notice; `status` reports the effective state, both per-turn budgets,
@@ -1144,6 +1211,7 @@ export class AutoReviewRuntime {
       const auditOk = this.auditMayAppend()
       const stats = auditOk ? reviewStats(sessionEvents(session)) : this.memoryStats(memory)
       const circuit = auditOk ? circuitInOpenTurn(sessionEvents(session)) : memory.circuit
+      const reviewer = this.reviewerStatus()
       const recent = stats.recent.length === 0
         ? []
         : [t.recentLine(stats.recent.map(verdict => {
@@ -1163,6 +1231,7 @@ export class AutoReviewRuntime {
             this.config.reviewerBackend,
             this.config.reviewerBackend === 'phocinae' ? this.config.phocinae.model : this.config.reviewerModel,
           ),
+          t.reviewerPathLine(reviewer.path, reviewer.degraded, reviewer.preset, reviewer.detail),
           t.verdictsLine(verdictsUsed, this.config.maxReviewsPerTurn),
           t.failuresLine(failuresUsed, this.config.maxFailuresPerTurn),
           ...circuit === undefined ? [] : [t.circuitLine(circuit.trip.kind, circuit.trip.count, circuit.action)],
@@ -1316,9 +1385,14 @@ export function apply(ctx: Context, config: Config): void {
       )
     }
   }
-  const runtime = new AutoReviewRuntime(ctx, resolved)
+  const reviewerPreset = new BundledReviewerPreset()
+  const runtime = new AutoReviewRuntime(ctx, resolved, reviewerPreset)
   // Unloading the plugin clears any pending circuit-breaker abort-turn timer.
   ctx.effect(() => () => runtime.dispose(), 'dsh-auto-review: runtime teardown')
+  // The bundled preset is registered inside this mount's effect scope, so
+  // unloading the plugin removes it from the host's preset roster again.
+  ctx.effect(() => async () => { await reviewerPreset.dispose() }, 'dsh-auto-review: reviewer preset teardown')
+  warnWhenReviewerDegraded(ctx, resolved, reviewerPreset)
   // The resolved runtime is also published as a service so in-process
   // consumers (the dsh-eval engine) read the exact mounted configuration
   // instead of re-resolving a second, driftable copy.
@@ -1352,4 +1426,74 @@ export function apply(ctx: Context, config: Config): void {
       makeAutoReviewProjection(resolved.enableByDefault, state => runtime.livePanelView(state)),
     ))
   }
+}
+
+/**
+ * Warn ONCE at mount when the activation host will run the degraded,
+ * tool-less reviewer: no read-only preset could be provisioned, or no
+ * preset-capable subagent provider is registered. This is the visible signal
+ * that replaced the old silent fallback — the status line reports the same
+ * state synchronously.
+ * @param ctx - the plugin context.
+ * @param config - resolved config.
+ * @param preset - the mount's bundled preset provisioner.
+ */
+function warnWhenReviewerDegraded(ctx: Context, config: ResolvedConfig, preset: BundledReviewerPreset): void {
+  if (config.reviewerBackend !== 'agent') return
+  const seam = reviewerSubagentSeam(ctx)
+  // Only activation hosts can use a preset at all; on the legacy seam the
+  // toolFilter allow-list already keeps the child read-only, and a host with
+  // no seam has no reviewer child to scope.
+  if (typeof seam.startActivation !== 'function') return
+  if (config.reviewerPreset !== undefined) {
+    if (presetCapableProvider(seam, config) !== undefined) return
+    ctx.logger.warn(
+      `auto-review: reviewerPreset ${JSON.stringify(config.reviewerPreset)} is configured but subagent provider `
+      + `"${config.reviewerProvider}" does not support agentPreset, so every ai-policy request will follow `
+      + 'fallbackPolicy instead of being reviewed. Set reviewerProvider to a preset-capable backend such as "spawn".',
+    )
+    return
+  }
+  // The registry row may already be live (bundle rows mount before the profile
+  // patch layer) or may finish activating just after this plugin does; probe
+  // now and subscribe for the late case without double-warning.
+  let warned = false
+  const diagnose = (scope: Context): void => {
+    void preset.ensure(scope).then((state) => {
+      if (warned) return
+      try {
+        if (state !== 'registered') {
+          warned = true
+          ctx.logger.warn(
+            'auto-review: the host exposes subagents.startActivation but the bundled read-only reviewer preset could not be '
+            + `registered (${state}${preset.error === undefined ? '' : `: ${preset.error}`}), so every review runs inline `
+            + 'without tools and cannot read the workspace. Provide the host agentPresets service and a preset-capable '
+            + 'subagent provider (spawn), or set reviewerPreset/reviewerProvider explicitly.',
+          )
+          return
+        }
+        if (presetCapableProvider(reviewerSubagentSeam(ctx), config) === undefined) {
+          warned = true
+          ctx.logger.warn(
+            `auto-review: the bundled read-only reviewer preset is registered but no preset-capable subagent provider is `
+            + `available for reviewerProvider "${config.reviewerProvider}", so every review runs inline without tools. `
+            + 'Set reviewerProvider to "spawn".',
+          )
+        }
+      } catch {
+        // The mount was disposed before provisioning settled: nothing to warn about.
+      }
+    })
+  }
+  if (hasAgentPresets(ctx)) {
+    diagnose(ctx)
+    return
+  }
+  ctx.inject(['agentPresets'], scope => diagnose(scope))
+  // If the service never arrives, say so once after the loader has had a turn
+  // to mount the remaining rows; the status line stays the durable signal.
+  const timer = setTimeout(() => {
+    if (!hasAgentPresets(ctx)) diagnose(ctx)
+  }, 1_000)
+  ctx.effect(() => () => clearTimeout(timer), 'dsh-auto-review: reviewer preset probe')
 }

@@ -134,7 +134,7 @@
       "id": "auto-review-command",
       "kind": "command",
       "invocation": "/auto-review status",
-      "expected": "reports the session's auto-review switch state, the per-turn AI-verdict and reviewer-failure budgets, any active circuit trip, and the cumulative allows/denies/fallbacks/never-rejects"
+      "expected": "reports the session's auto-review switch state, the reviewer path (activation/legacy-child/inline/phocinae) with its degraded flag, the per-turn AI-verdict and reviewer-failure budgets, any active circuit trip, and the cumulative allows/denies/fallbacks/never-rejects"
     },
     "evidence": {
       "install": "docs/omdsh-evidence/install.md",

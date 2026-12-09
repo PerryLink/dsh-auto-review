@@ -9,7 +9,7 @@
 
 **अनुमोदन श्रृंखला पर दूसरे मॉडल को निर्णय लेने दें — मनुष्य कुछ भी अनुमोदित नहीं करते, और असुरक्षित कुछ भी पार नहीं होता।**
 
-DeepSeek Harness के लिए दूसरे-मॉडल AI अनुमोदन: जब कोई क्रिया sandbox सीमा पार करती है, एक केवल-पठन समीक्षक सबएजेंट साक्ष्य पढ़कर कारण सहित निर्णय लौटाता है, डिफ़ॉल्ट रूप से फेल-क्लोज़्ड।
+DeepSeek Harness के लिए दूसरे-मॉडल AI अनुमोदन: जब कोई क्रिया sandbox सीमा पार करती है, एक केवल-पठन समीक्षक सबएजेंट साक्ष्य पढ़कर कारण सहित निर्णय लौटाता है, डिफ़ॉल्ट रूप से फेल-क्लोज़्ड। DSH 0.2.1+ पर प्लगइन डिफ़ॉल्ट रूप से एक केवल-पठन Agent Preset पंजीकृत करता है; जिन hosts में preset पंजीकरण नहीं है वहाँ समीक्षा बिना टूल वाली कॉल में डिग्रेड होती है और `/auto-review status` में `degraded: true` दिखता है।
 
 अंतिम सत्यापन: DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
 
@@ -38,7 +38,7 @@ dsh plugin --profile <name> add dsh-auto-review
 
 ## यह क्या है
 
-जब कोई क्रिया sandbox सीमा पार करती है, `dsh-auto-review` अनुमोदन निर्णय दूसरे मॉडल को सौंपता है: एक केवल-पठन समीक्षक सबएजेंट वास्तविक workspace (अपनी `read`/`glob`/`grep` allow-list से), पहले से प्रसारित टूल-कॉल तर्क (संवेदनशील मान रेडैक्टेड), अनुरोध का कारण और आपके जोखिम नियम पढ़ता है — और संरचित निर्णय `{ decision, reason, riskLevel }` लौटाता है। मनुष्य कुछ भी अनुमोदित नहीं करते और असुरक्षित कुछ भी पार नहीं होता। अस्वीकृति निर्णय कारण को कॉलिंग मॉडल को लौटाता है, ताकि एजेंट बिना सोचे दोबारा प्रयास करने के बजाय कारण सीखे, और हर निर्णय सत्र लॉग से पुनर्निर्मित होता है।
+जब कोई क्रिया sandbox सीमा पार करती है, `dsh-auto-review` अनुमोदन निर्णय दूसरे मॉडल को सौंपता है: एक केवल-पठन समीक्षक सबएजेंट वास्तविक workspace (अपनी `read`/`glob`/`grep` allow-list से), पहले से प्रसारित टूल-कॉल तर्क (संवेदनशील मान रेडैक्टेड), अनुरोध का कारण और आपके जोखिम नियम पढ़ता है — और संरचित निर्णय `{ decision, reason, riskLevel }` लौटाता है। मनुष्य कुछ भी अनुमोदित नहीं करते और असुरक्षित कुछ भी पार नहीं होता। अस्वीकृति निर्णय कारण को कॉलिंग मॉडल को लौटाता है, ताकि एजेंट बिना सोचे दोबारा प्रयास करने के बजाय कारण सीखे, और हर निर्णय सत्र लॉग से पुनर्निर्मित होता है। 0.2.1+ पर समीक्षक बच्चा उस केवल-पठन Agent Preset से बनता है जिसे प्लगइन स्वयं पंजीकृत करता है; यदि host न preset रजिस्ट्री देता है न preset-सक्षम provider, तो समीक्षा स्पष्ट रूप से एक टूल-रहित मॉडल कॉल में डिग्रेड होती है (इंस्टॉल अनुभाग देखें)।
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
@@ -68,7 +68,7 @@ dsh plugin --profile <name> add dsh-auto-review
 
    git चैनल के पृथक `prepare` बिल्ड को वे `allowBuilds` कुंजियाँ चाहिए जो `dsh` CLI `dsh-auto-review` के लिए छापता है; जब `dsh plugin add` `koffi` / `node-pty` (eval harness द्वारा लाए गए) के लिए `ERR_PNPM_IGNORED_BUILDS` पर रुके, तो वे बिल्ड स्क्रिप्ट अनुमोदित करने के लिए `pnpm approve-builds` चलाएँ।
 
-2. **न्यूनतम कॉन्फ़िग** (डिफ़ॉल्ट से चलता है; भेजा गया पैच `bash`, `write`, `pwsh` और `powershell` की AI समीक्षा करता है):
+2. **न्यूनतम कॉन्फ़िग** (डिफ़ॉल्ट मानों से चलता है; भेजा गया पैच `bash`, `write`, `pwsh` और `powershell` की AI समीक्षा करता है):
 
    ```yaml
    - insert:
@@ -79,7 +79,15 @@ dsh plugin --profile <name> add dsh-auto-review
              overrides: { bash: ai, write: ai, pwsh: ai, powershell: ai }
    ```
 
-   हर अन्य टूल (`edit` — in-place संशोधन — सहित) मानव श्रृंखला को सौंपा जाता है; यदि आप लूप में मनुष्य के बिना in-place संपादन स्वीकार करते हैं तो स्पष्ट रूप से `edit: ai` जोड़ें।
+    हर अन्य टूल (`edit` — in-place संशोधन — सहित) मानव श्रृंखला को सौंपा जाता है; यदि आप लूप में मनुष्य के बिना in-place संपादन स्वीकार करते हैं तो स्पष्ट रूप से `edit: ai` जोड़ें।
+
+   **समीक्षक subagent की पूर्वशर्त।** जो hosts केवल `startActivation` देते हैं (DSH 0.2.1+), वहाँ प्लगइन माउंट पर अपना केवल-पठन Agent Preset `auto-review-reader` पंजीकृत करता है (केवल `read`/`glob`/`grep`; कोई shell, लेखन या प्रत्यायोजन टूल नहीं), पर इसके लिए host की `agentPresets` सेवा और `agentPreset` समर्थन देने वाला subagent provider (अंतर्निहित `spawn`) चाहिए। दोनों हों तो सामान्य इंस्टॉल बिना `reviewerPreset` केवल-पठन subagent चलाता है। कोई एक न हो तो प्लगइन `logger.warn` करता है और `/auto-review status` दिखाता है:
+
+   ```text
+   Reviewer path: inline; degraded: true — no read-only Agent Preset is available; the reviewer has no tools and cannot read the workspace.
+   ```
+
+   समीक्षा फिर भी होती है (और फेल क्लोज़्ड रहती है), पर केवल रेडैक्टेड अनुरोध व ट्रांसक्रिप्ट देखती है। subagent वापस लाने के लिए स्पष्ट रूप से `reviewerProvider: spawn` और `reviewerPreset: auto-review-reader` (या अपना केवल-पठन preset) सेट करें। स्पष्ट `reviewerPreset` हमेशा जीतता है; यदि स्पष्ट provider `agentPreset` समर्थन नहीं देता (`fork` मूल संयोजन विरासत में लेता है और preset नहीं माउंट कर सकता), तो समीक्षा चुपचाप डिग्रेड होने के बजाय कार्रवाई-योग्य त्रुटि के साथ फेल क्लोज़्ड होती है।
 
 3. **माउंट सत्यापित करें**:
 
@@ -107,7 +115,7 @@ dsh plugin --profile <name> add dsh-auto-review
 `dsh-auto-review` `approval/request` answerer श्रृंखला पर दूसरा मॉडल रखता है:
 
 1. **आधिकारिक seam** — एक answerer जो केवल अपनी (नीति `ai`) अनुरोधों का दावा करता है और बाकी सब `next()` से सौंपता है; मानव अनुमोदन प्रवाह कभी शॉर्ट-सर्किट नहीं होता।
-2. **केवल-पठन समीक्षक सबएजेंट** — `read`/`glob`/`grep` टूल allow-list वाला one-shot fork संरचित निर्णय `{ decision, reason, riskLevel }` लौटाता है। समीक्षक के अनुरोध पहचान से पहचाने और सौंपे जाते हैं; `maxDepth` + allow-list समीक्षक को अ-प्रत्यायोजक रखते हैं।
+2. **केवल-पठन समीक्षक सबएजेंट** — 0.2.1+ पर बंडल किए गए `auto-review-reader` preset से बनता है (पुराने hosts पर one-shot fork), पूरी टूल सतह `read`/`glob`/`grep` है, और संरचित निर्णय `{ decision, reason, riskLevel }` लौटाता है। समीक्षक के अनुरोध पहचान से पहचाने और सौंपे जाते हैं; `maxDepth` + केवल-पठन सतह समीक्षक को अ-प्रत्यायोजक रखते हैं।
 3. **फेल क्लोज़्ड** — समीक्षक crash, timeout या schema बेमेल `fallbackPolicy` (डिफ़ॉल्ट `rejected`) से हल होता है; अस्वीकृति निर्णय कारण कॉलिंग मॉडल को लौटाता है।
 4. **कॉन्फ़िग-चालित रूटिंग** — प्रति-टूल नीतियाँ (`ai`/`human`/`never`) और regex जोखिम नियम, सब cordis.yml से बदले जा सकते हैं।
 5. **अस्वीकृति कारण मॉडल तक पहुँचते हैं** — समीक्षक का कारण अस्वीकृत टूल परिणाम में इंजेक्ट होता है (callId-लिंक्ड); fallback और `never`-नीति अस्वीकृतियाँ भी ऑडिटेबल मार्कर इंजेक्ट करती हैं (`[auto-review]` / `[auto-review-fallback]` / `[auto-review-never]`)।
@@ -169,8 +177,10 @@ No recent denial #2 in this session (0 recorded).
                         │ yes
                         ▼
         ┌───────────────────────────────────┐
-        │ reviewer subagent (fork, one-shot)│
-        │  · toolFilter: read/glob/grep     │
+        │ reviewer subagent                 │
+        │  · read-only preset (stock 0.2.1+)│
+        │    or toolFilter (legacy <0.2.1)  │
+        │  · tools: read/glob/grep          │
         │  · outputSchema: {decision,       │
         │    reason, riskLevel}             │
         │  · timeout + req.signal abort     │
@@ -366,8 +376,8 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `toolsPolicy.default` | `human` | सूचीबद्ध नहीं टूल के लिए नीति (मानव answerer को सौंपें) |
 | `toolsPolicy.overrides` | `{}` | प्रति-टूल नीति: `ai` / `human` / `never` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` टूल तालिका से पहले मिलाया जाता है; `field` `reason` (डिफ़ॉल्ट), `toolName` या `arguments` चुनता है |
-| `reviewerProvider` | `fork` | समीक्षक के लिए subagent provider (in-process fork backend) |
-| `reviewerPreset` | *(कोई नहीं)* | केवल-पठन Agent Preset id; जब host `toolFilter` के बजाय `startActivation` (0.2.1+) दे तो आवश्यक |
+| `reviewerProvider` | `fork` | समीक्षक के लिए subagent provider। preset के साथ और यह फ़ील्ड अनसेट हो तो activation पथ preset माउंट कर सकने वाला `spawn` चुनता है; स्पष्ट `fork` केवल पुरानी `start` seam या टूल-रहित समीक्षक तक पहुँचता है |
+| `reviewerPreset` | *(कोई नहीं)* | केवल-पठन Agent Preset id। अनसेट हो तो 0.2.1+ hosts बंडल किया गया `auto-review-reader` (केवल `read`/`glob`/`grep`) उपयोग करते हैं; स्पष्ट मान जीतता है |
 | `reviewerModel` | *(विरासत)* | समीक्षक मॉडल id; अनसेट सत्र एजेंट का रूट विरासत में लेता है |
 | `reviewerModelProvider` | *(विरासत)* | `reviewerModel` के लिए LLM provider रूट; अनसेट सत्र एजेंट का provider विरासत में लेता है |
 | `reviewerReasoningEffort` | *(विरासत)* | जनरेटिव समीक्षक का reasoning effort: `off` / `low` / `high` / `max`। अनसेट होस्ट/मॉडल डिफ़ॉल्ट विरासत में लेता है (कुछ नहीं भेजा जाता); यह child के `agentOptions` और tool-less call दोनों को भेजा जाता है। Phocinae backend इसे अनदेखा करता है |
@@ -379,7 +389,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `phocinae.maxStateChars` | `4096` | रेंडर किए गए निर्णय state पर सीमा; कटा state deny कर सकता है पर कभी allow नहीं |
 | `phocinae.allowRemoteEndpoint` | `false` | गैर-loopback endpoint की अनुमति। state समीक्षित कॉल का पाठ ले जाता है, इसलिए यह स्पष्ट egress निर्णय है |
 | `reviewerTimeoutMs` | `60000` | निर्णय समय-सीमा; समाप्ति पर fallback नीति लागू |
-| `reviewerTools` | `[read, glob, grep]` | समीक्षक बच्चे की टूल allow-list (रिक्त नहीं होनी चाहिए) |
+| `reviewerTools` | `[read, glob, grep]` | पुरानी `start` seam पर टूल allow-list (रिक्त नहीं होनी चाहिए); activation पथ Agent Preset से सीमित है, और बंडल किया गया `auto-review-reader` `read`/`glob`/`grep` पर स्थिर है — भिन्न सतह के लिए स्पष्ट `reviewerPreset` सेट करें |
 | `fallbackPolicy` | `rejected` | समीक्षक विफलता: `rejected` (फेल क्लोज़्ड) / `delegate` / `allow-once` |
 | `maxReviewsPerTurn` | `10` | खुले टर्न पर वास्तविक AI-निर्णय बजट; उससे आगे अनुरोध सौंपे जाते हैं |
 | `maxFailuresPerTurn` | `10` | खुले टर्न पर समीक्षक-विफलता बजट (डिफ़ॉल्ट `maxReviewsPerTurn`) |
@@ -387,11 +397,11 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `reviewerGuidance` | *(कोई नहीं)* | समीक्षक prompt में जोड़ा गया वैकल्पिक सलाहकारी मार्गदर्शन |
 | `reviewerPolicyText` | *(कोई नहीं)* | समीक्षक prompt में इंजेक्ट Markdown निर्णय नीति (Codex-शैली) |
 | `denyGuidance` | *(एंटी-सर्कमवेंशन पाठ)* | हर इंजेक्ट अस्वीकृति कारण में जोड़ा गया मार्गदर्शन |
-| `contextBudget` | `{turns: 2, maxChars: 4000}` | समीक्षक prompt के लिए संक्षिप्त ट्रांसक्रिप्ट बजट (खुला टर्न और उससे पहले का); `turns: 0` खंड अक्षम करता है — और अंधा समीक्षक उपयोगकर्ता-प्राधिकृत क्रियाएँ अस्वीकार करता है, इसलिए runtime चेतावनी देता है जब 0 किसी `ai` नीति से मिले। अक्षर बजट सबसे हाल की पंक्तियों पर खर्च होता है |
-| `riskPolicy` | `{maxAutoAllow: high, onHighRisk: delegate}` | `maxAutoAllow` से ऊपर के `allow` निर्णय सौंपे या अस्वीकार किए जाते हैं |
+| `contextBudget` | `{turns: 2, maxChars: 4000}` | समीक्षक prompt के लिए संक्षिप्त ट्रांसक्रिप्ट बजट (खुला टर्न और उससे पहले का), **टूल-परिणाम पाठ सहित**; तर्क और टूल परिणाम कुंजी-नाम, inline और ज्ञात-आकार रेडैक्शन से गुजरते हैं (best-effort, "सुरक्षा सीमाएँ" देखें)। `turns: 0` खंड अक्षम करता है — और अंधा समीक्षक उपयोगकर्ता-प्राधिकृत क्रियाएँ अस्वीकार करता है, इसलिए runtime चेतावनी देता है जब 0 किसी `ai` नीति से मिले। अक्षर बजट सबसे हाल की पंक्तियों पर खर्च होता है |
+| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | `maxAutoAllow` से ऊपर के `allow` निर्णय सौंपे या अस्वीकार किए जाते हैं; डिफ़ॉल्ट `medium` उच्च-जोखिम allow को मानव श्रृंखला को भेजता है |
 | `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | अस्वीकृति सर्किट ब्रेकर |
 | `overrideTtlMs` | `300000` | `/auto-review approve` override कितने समय तक उपयोगी रहता है |
-| `verdictCacheTtlMs` | `60000` | समान `tool + arguments` fingerprint के लिए हाल का निर्णय पुनः उपयोग करें; `0` कैश अक्षम करता है। केवल `contextBudget.turns: 0` के साथ लागू — ट्रांसक्रिप्ट-निर्भर निर्णय केवल `tool + arguments` से दोहराया नहीं जा सकता |
+| `verdictCacheTtlMs` | `60000` | समान `workspace + tool + arguments` fingerprint के लिए हाल का निर्णय पुनः उपयोग करें; `0` कैश अक्षम करता है। सत्र का cwd fingerprint का हिस्सा है, इसलिए निर्णय कभी workspaces के बीच दोहराया नहीं जाता। केवल `contextBudget.turns: 0` के साथ लागू — ट्रांसक्रिप्ट-निर्भर निर्णय केवल तर्कों से दोहराया नहीं जा सकता |
 | `verdictCacheMaxEntries` | `256` | सबसे पुराने निकालने से पहले अधिकतम कैश्ड fingerprints |
 | `language` | `en` | `/auto-review` कमांड आउटपुट की UI भाषा (`en` \| `zh`) |
 | `allowUnmarkedAudit` | `false` | ऐसे hosts पर सत्र-लॉग ऑडिट बाध्य करें जो `ignorable` मार्कर छोड़ते हैं या अज्ञात इवेंट प्रकारों पर फेल-क्लोज़्ड होते हैं (host `0.1.2-rc.1`+) (खतरनाक: बिना मार्कर के इवेंट सत्रों को अन्यत्र अपुनर्स्थाप्य बनाते हैं); डिफ़ॉल्ट detect-and-degrade है (2026-09-02 को अनुकूलित, 2026-09-11 को `0.1.5-rc.2` के विरुद्ध पुनः सत्यापित): सत्र लिफ़ाफ़ा अपना ignorable फ़ील्ड केवल संग्रहीत-लॉग पठन संगतता के लिए रखता है - Session.append अभी भी इसे स्टैम्प नहीं कर सकता, इसलिए ऑडिट-गेट व्यवहार अपरिवर्तित है। |
@@ -474,9 +484,16 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 </details>
 
 <details>
+<summary>क्या सामान्य इंस्टॉल केवल-पठन समीक्षक subagent शुरू करता है?</summary>
+
+हाँ, ऐसे 0.2.1+ host पर जो `agentPresets` सेवा और preset माउंट कर सकने वाला provider (`spawn`) देता है। माउंट पर प्लगइन अपना केवल-पठन Agent Preset `auto-review-reader` पंजीकृत करता है और activation child उसी के अंतर्गत चलाता है; `reviewerPreset` की आवश्यकता नहीं। कोई एक पूर्वशर्त न हो तो प्लगइन यह नहीं दिखाता कि child चला: वह चेतावनी लॉग करता है, `/auto-review status` में `Reviewer path: inline; degraded: true` दिखता है, और समीक्षा एक टूल-रहित मॉडल कॉल पर उतरती है (फिर भी फेल क्लोज़्ड)। `reviewerProvider: spawn` + `reviewerPreset` सेट करने पर child वापस आता है। `fork` preset नहीं माउंट कर सकता (वह मूल संयोजन विरासत में लेता है), इसलिए preset पथ उसे कभी नहीं चुनता।
+
+</details>
+
+<details>
 <summary>मेरा डेटा कहाँ संग्रहीत है? कुछ मशीन से बाहर जाता है?</summary>
 
-प्लगइन अपनी कोई नेटवर्क अनुरोध नहीं करता और डिस्क पर कुछ नहीं लिखता; रिपोर्ट ring buffer मेमोरी में और सीमित है। निर्णय और अस्वीकृतियाँ केवल-लॉग `autoReview/*` सत्र इवेंट के रूप में जोड़े जाते हैं (envelope `ignorable: true`; जो hosts इसे स्टैम्प नहीं कर सकते वे पहले append से पहले पहचाने जाते हैं और मेमोरी-मिरर में उतर जाते हैं)। संवेदनशील तर्क कुंजी-नाम और inline heuristics से समीक्षक prompt में प्रवेश से पहले रेडैक्ट होते हैं। Phocinae backend केवल (रेडैक्टेड) कमांड पाठ loopback endpoint को भेजता है — कभी कारण, ट्रांसक्रिप्ट या workspace path नहीं; दूरस्थ endpoint के लिए स्पष्ट `phocinae.allowRemoteEndpoint` चाहिए।
+प्लगइन अपनी कोई नेटवर्क अनुरोध नहीं करता और डिस्क पर कुछ नहीं लिखता; रिपोर्ट ring buffer मेमोरी में और सीमित है। निर्णय और अस्वीकृतियाँ केवल-लॉग `autoReview/*` सत्र इवेंट के रूप में जोड़े जाते हैं (envelope `ignorable: true`; जो hosts इसे स्टैम्प नहीं कर सकते वे पहले append से पहले पहचाने जाते हैं और मेमोरी-मिरर में उतर जाते हैं)। समीक्षक prompt में प्रवेश करने वाले टूल तर्क, **टूल-परिणाम पाठ** और user/agent पाठ कुंजी-नाम, inline heuristic और ज्ञात क्रेडेंशियल आकार (`sk-…`, GitHub PAT, AWS/Google कुंजियाँ, JWT, PEM कुंजियाँ…) से रेडैक्ट होते हैं — best-effort, रहस्य स्कैनर नहीं। Phocinae backend केवल (रेडैक्टेड) कमांड पाठ loopback endpoint को भेजता है — कभी कारण, ट्रांसक्रिप्ट या workspace path नहीं; दूरस्थ endpoint के लिए स्पष्ट `phocinae.allowRemoteEndpoint` चाहिए।
 
 </details>
 
@@ -490,7 +507,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 <details>
 <summary>प्रदर्शन लागत कितनी है?</summary>
 
-जनरेटिव समीक्षक प्रति `ai`-नीति अनुरोध एक one-shot forked subagent है, `reviewerTimeoutMs` समय-सीमा (डिफ़ॉल्ट 60 s) से सीमित; समान `tool + arguments` fingerprint `verdictCacheTtlMs` के भीतर हाल का निर्णय पुनः उपयोग करता है (केवल `contextBudget.turns: 0` के साथ)। वैकल्पिक स्थानीय Phocinae backend को कोई LLM रूट ही नहीं चाहिए: एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) — "मापे गए आँकड़े" में मापा गया।
+जनरेटिव समीक्षक प्रति `ai`-नीति अनुरोध एक केवल-पठन subagent है (0.2.1+ पर preset-संयोजित activation, पुराने hosts पर one-shot fork), `reviewerTimeoutMs` समय-सीमा (डिफ़ॉल्ट 60 s) से सीमित; समान `workspace + tool + arguments` fingerprint `verdictCacheTtlMs` के भीतर हाल का निर्णय पुनः उपयोग करता है (केवल `contextBudget.turns: 0` के साथ)। वैकल्पिक स्थानीय Phocinae backend को कोई LLM रूट ही नहीं चाहिए: एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) — "मापे गए आँकड़े" में मापा गया।
 
 </details>
 
@@ -498,12 +515,12 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 - **समीक्षक एक मॉडल है।** उसके निर्णय सलाहकारी नीति हैं, सुरक्षा kernel नहीं; अपरिवर्तनीय क्रियाओं के लिए `human`/`never` नियम पसंद करें।
 - **फेल क्लोज़्ड।** हर असामान्य पथ (provider अनुपस्थित, क्षमता अंतराल, start अस्वीकृति, timeout, गैर-`completed` stop reason, अनुपस्थित/विकृत निर्णय, ऑडिट-सहसंबंध विफलता) `fallbackPolicy` से हल होता है, डिफ़ॉल्ट `rejected` — और अस्वीकृति मॉडल को ऑडिटेबल कारण लौटाती है। `allow-once` बिना शर्त अनुमति देता है; यह केवल उन असहाय तैनातियों के लिए है जिनके admin वह जोखिम स्वीकारते हैं।
-- **केवल-पठन समीक्षक।** समीक्षक की `toolFilter` allow-list (`read`/`glob`/`grep`) लिख, संपादित, bash चला, नेटवर्क ला या सौंप नहीं सकती (`maxDepth` = उसकी अपनी गहराई)। उसका सत्र लॉग संग्रहीत और ऑडिटेबल है।
+- **केवल-पठन समीक्षक।** समीक्षक की सतह (`read`/`glob`/`grep`, 0.2.1+ पर preset से या पुराने hosts पर `toolFilter` allow-list से) लिख, संपादित, bash चला, नेटवर्क ला या सौंप नहीं सकती (`maxDepth` = उसकी अपनी गहराई)। उसका सत्र लॉग संग्रहीत और ऑडिटेबल है।
 - **संदर्भ-पृथक समीक्षक।** समीक्षक बच्चे के चरण प्रलेखित `agent/pre-step` seam पर फ़िल्टर होते हैं: केवल उसका अपना prompt और अपने केवल-पठन टूल परिणाम उनमें प्रवेश करते हैं। Workspace निर्देश फ़ाइलें (`AGENTS.md` / `CLAUDE.md`) और संदर्भ-इंजेक्ट करने वाले प्लगइन इस seam के नियंत्रित चरण से छोड़ दिए जाते हैं। **host का अपना runtime-context snapshot `agent/pre-step` के बाद loop द्वारा पुनः स्वीकार होता है; firewall उसे नहीं हटाता, इसलिए समीक्षक उसे देखता है।** यह किसी भी subagent provider के अंतर्गत लागू है। फ़िल्टर संदेश स्रोतों पर allow-list है, इसलिए नया source kind घोषित करने वाला प्लगइन भी छोड़ा जाता है।
-- **संवेदनशील तर्क रेडैक्ट होते हैं** (कुंजी-नाम मिलान: `token`, `password`, `api_key`, `Authorization`, क्रेडेंशियल, निजी कुंजियाँ …) समीक्षक prompt में प्रवेश से पहले, और एक मुक्त-रूप string तर्क अतिरिक्त रूप से inline heuristic से गुजरता है जो `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` रूपों और `Bearer`/`Basic` योजनाओं को मास्क करता है — जैसे कोई रहस्य shell कॉल में प्रकट होता है। प्लगइन समीक्षित तर्क कभी निष्पादित नहीं करता। दोनों पास best-effort हैं, रहस्य स्कैनर नहीं: बिना कुंजी का नंगा रहस्य दिखता रहता है, इसलिए ऐसे टूल की AI समीक्षा न करें जिनके तर्क मान आप मॉडल को दिखाना नहीं चाहेंगे।
+- **संवेदनशील तर्क और टूल परिणाम रेडैक्ट होते हैं** (कुंजी-नाम मिलान: `token`, `password`, `api_key`, `Authorization`, क्रेडेंशियल, निजी कुंजियाँ …) समीक्षक prompt में प्रवेश से पहले, और मुक्त-रूप पाठ अतिरिक्त रूप से inline heuristic से गुजरता है जो `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` रूपों और `Bearer`/`Basic` योजनाओं को मास्क करता है — जैसे कोई रहस्य shell कॉल में प्रकट होता है। **टूल-परिणाम पाठ (जैसे `cat .env` या `printenv` का आउटपुट) भी उसी परत से गुजरता है**, साथ में ज्ञात क्रेडेंशियल आकार (`sk-…`, `ghp_…`, `AKIA…`, JWT, PEM ब्लॉक)। प्लगइन समीक्षित तर्क कभी निष्पादित नहीं करता। ये परतें best-effort हैं, रहस्य स्कैनर नहीं: बिना कुंजी और बिना पहचाने आकार का नंगा रहस्य दिख सकता है, इसलिए ऐसे टूल की AI समीक्षा न करें जिनके तर्क या आउटपुट आप मॉडल को दिखाना नहीं चाहेंगे।
 - **हार्ड डिसेबल खुद को समझाते हैं।** `never` टूल या जोखिम नियम नियतात्मक रूप से अस्वीकार करता है और केवल-लॉग `autoReview/rejection` इवेंट दर्ज करता है, फिर अस्वीकृत टूल परिणाम में `[auto-review-never]` मार्कर इंजेक्ट करता है — मॉडल सीखता है कि क्रिया हार्ड-डिसेबल है, दोबारा प्रयास करने के बजाय (invariant-सत्यापित: मार्कर ⟺ इवेंट)।
 - **अस्वीकृति सर्किट ब्रेकर।** एक टर्न में अस्वीकृतियों की एक श्रृंखला ब्रेकर ट्रिप करती है (`consecutiveDenies` / `windowDenies` `windowSize` के भीतर), केवल-लॉग `autoReview/circuit` इवेंट के रूप में दर्ज; बाद के अनुरोध उसकी `action` का पालन करते हैं (`delegate` / `reject` / `abort-turn`)।
-- **समीक्षक संदर्भ प्रस्तुत ट्रांसक्रिप्ट है।** `contextBudget` पहले से प्रस्तुत सत्र सामग्री समीक्षक को देता है। डिफ़ॉल्ट समान-रूट समीक्षक मॉडल के साथ वह सामग्री एक provider में रहती है; `reviewerModel` को भिन्न provider पर सेट करें केवल तब जब आप वह ट्रांसक्रिप्ट उसे प्रस्तुत करना स्वीकारते हैं।
+- **समीक्षक संदर्भ प्रस्तुत ट्रांसक्रिप्ट है।** `contextBudget` पहले से प्रस्तुत सत्र सामग्री (user/agent पाठ, टूल-कॉल तर्क, **टूल परिणाम**) समीक्षक को देता है; संवेदनशील मान प्रक्रिया छोड़ने से पहले ऊपर के रेडैक्शन से गुजरते हैं। डिफ़ॉल्ट समान-रूट समीक्षक मॉडल के साथ वह सामग्री एक provider में रहती है; `reviewerModel` को भिन्न provider पर सेट करें केवल तब जब आप वह ट्रांसक्रिप्ट उसे प्रस्तुत करना स्वीकारते हैं।
 - **`never` इस परत पर एकतरफ़ा है।** `never` टूल या जोखिम नियम मानव श्रृंखला के अनुरोध देखने से पहले अस्वीकार करता है — lockdown नॉब, डिफ़ॉल्ट नहीं।
 
 ## अनुमतियाँ और डेटा

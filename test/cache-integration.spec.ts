@@ -10,7 +10,9 @@
 import { describe, expect, it } from 'vitest'
 import { CallId } from './call-id.ts'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
-import { dispatchAskedApproval, mountHarness, type Harness } from './harness.ts'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { dispatchAskedApproval, makeAgent, mountHarness, type Harness } from './harness.ts'
+import { createLiveSession } from './session-helpers.ts'
 
 const next: () => Promise<ApprovalOutcome> = () => Promise.resolve('allowed-once')
 
@@ -29,9 +31,14 @@ function auditHarness(
 }
 
 /** Append a presented `tool/call` event so the fingerprint can read the raw arguments. */
+function presentCallOn(session: Harness['session'], callId: CallId, argumentsJson: string): void {
+  const append = session.append as unknown as (type: string, data: unknown) => unknown
+  append.call(session, 'tool/call', { turn: 1, step: 1, callId, name: 'bash', arguments: argumentsJson })
+}
+
+/** {@link presentCallOn} for the default harness session. */
 function presentCall(harness: Harness, callId: CallId, argumentsJson: string): void {
-  const append = harness.session.append as unknown as (type: string, data: unknown) => unknown
-  append.call(harness.session, 'tool/call', { turn: 1, step: 1, callId, name: 'bash', arguments: argumentsJson })
+  presentCallOn(harness.session, callId, argumentsJson)
 }
 
 /** The session's `autoReview/verdict` payloads, oldest first. */
@@ -111,6 +118,41 @@ describe('verdict cache integration', () => {
     await review(harness, CallId('call-2'))
     expect(harness.subagents.starts).toHaveLength(2)
     expect(verdictData(harness).every(verdict => !('cached' in verdict))).toBe(true)
+  })
+
+  it('never replays a verdict across workspaces (same tool+args, different cwd)', async () => {
+    // The same command is a different action in a different workspace root.
+    // With `sessionId` absent from the old fingerprint an allow observed in a
+    // trusted directory could be replayed in a sensitive one within the TTL.
+    const harness = await auditHarness({ toolsPolicy: { overrides: { bash: 'ai' } } })
+    const workspaceA = createLiveSession(harness.ctx, SessionId('workspace-a'), { meta: { cwd: '/work/alpha' } })
+    const workspaceB = createLiveSession(harness.ctx, SessionId('workspace-b'), { meta: { cwd: '/work/beta' } })
+    workspaceA.append('turn/start', { turn: 1 })
+    workspaceB.append('turn/start', { turn: 1 })
+    const first = CallId('call-a')
+    const second = CallId('call-b')
+    presentCallOn(workspaceA, first, '{"command":"cat secrets"}')
+    presentCallOn(workspaceB, second, '{"command":"cat secrets"}')
+
+    const a = await dispatchAskedApproval(harness.ctx, workspaceA, {
+      agent: makeAgent(workspaceA),
+      toolName: 'bash',
+      callId: first,
+    }, next)
+    const b = await dispatchAskedApproval(harness.ctx, workspaceB, {
+      agent: makeAgent(workspaceB),
+      toolName: 'bash',
+      callId: second,
+    }, next)
+
+    expect(a.outcome).toBe('allowed-once')
+    expect(b.outcome).toBe('allowed-once')
+    // Two reviews, not one review plus a cross-workspace replay.
+    expect(harness.subagents.starts).toHaveLength(2)
+    const verdicts = [...workspaceA.snapshotEvents(), ...workspaceB.snapshotEvents()]
+      .filter(event => event.type === 'autoReview/verdict')
+    expect(verdicts).toHaveLength(2)
+    expect(verdicts.every(event => !('cached' in (event.data as Record<string, unknown>)))).toBe(true)
   })
 
   it('does not cache when verdictCacheTtlMs is 0', async () => {

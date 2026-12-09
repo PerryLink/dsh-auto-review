@@ -9,7 +9,7 @@
 
 **Deixe um segundo modelo decidir na cadeia de aprovação — humanos não aprovam nada e nada inseguro passa.**
 
-Aprovação por segundo modelo de IA para o DeepSeek Harness: quando uma ação cruza a fronteira do sandbox, um subagente revisor somente-leitura lê as evidências e devolve um veredito com motivo, falhando fechado por padrão.
+Aprovação por segundo modelo de IA para o DeepSeek Harness: quando uma ação cruza a fronteira do sandbox, um subagente revisor somente-leitura lê as evidências e devolve um veredito com motivo, falhando fechado por padrão. No DSH 0.2.1+ o plugin registra de série um Agent Preset somente-leitura; se o host não consegue registrar presets, a revisão degrada para uma chamada sem ferramentas e informa isso em `/auto-review status` (`degraded: true`).
 
 Última verificação: DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
 
@@ -38,7 +38,7 @@ dsh plugin --profile <name> add dsh-auto-review
 
 ## O que é
 
-Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a decisão de aprovação a um segundo modelo: um subagente revisor somente-leitura lê o workspace real (pela sua allow-list `read`/`glob`/`grep`), os argumentos da chamada de ferramenta já transmitidos (valores sensíveis redigidos), o motivo da requisição e suas regras de risco — e devolve um veredito estruturado `{ decision, reason, riskLevel }`. Humanos não aprovam nada e nada inseguro passa. Um veredito de negação devolve o motivo ao modelo chamador, para que o agente aprenda por quê em vez de tentar às cegas, e toda decisão se reconstrói a partir do log de sessão.
+Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a decisão de aprovação a um segundo modelo: um subagente revisor somente-leitura lê o workspace real (pela sua allow-list `read`/`glob`/`grep`), os argumentos da chamada de ferramenta já transmitidos (valores sensíveis redigidos), o motivo da requisição e suas regras de risco — e devolve um veredito estruturado `{ decision, reason, riskLevel }`. Humanos não aprovam nada e nada inseguro passa. Um veredito de negação devolve o motivo ao modelo chamador, para que o agente aprenda por quê em vez de tentar às cegas, e toda decisão se reconstrói a partir do log de sessão. No 0.2.1+ o filho revisor é composto de um Agent Preset somente-leitura que o próprio plugin registra; se o host não oferece nem o registro de presets nem um provider capaz de montá-los, a revisão degrada explicitamente para uma única chamada sem ferramentas (ver a instalação).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
@@ -68,7 +68,7 @@ Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a de
 
    O build `prepare` isolado do canal git precisa das chaves `allowBuilds` que o CLI `dsh` imprime para `dsh-auto-review`; quando `dsh plugin add` para em `ERR_PNPM_IGNORED_BUILDS` para `koffi` / `node-pty` (trazidos pelo harness de eval), rode `pnpm approve-builds` para aprovar esses scripts de build.
 
-2. **Configuração mínima** (funciona de série; o patch enviado faz revisão por IA de `bash`, `write`, `pwsh` e `powershell`):
+2. **Configuração mínima** (funciona com os padrões; o patch enviado faz revisão por IA de `bash`, `write`, `pwsh` e `powershell`):
 
    ```yaml
    - insert:
@@ -80,6 +80,14 @@ Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a de
    ```
 
    Toda outra ferramenta (incluindo `edit` — modificação in-place) delega à cadeia humana; adicione `edit: ai` explicitamente se você aceita edições in-place sem humano no loop.
+
+   **Pré-requisito do subagente revisor.** Em hosts que só expõem `startActivation` (DSH 0.2.1+), o plugin registra no mount um Agent Preset somente-leitura incluído, `auto-review-reader` (só `read`/`glob`/`grep`; sem shell, escrita ou delegação), mas precisa do serviço `agentPresets` e de um provider de subagente que suporte `agentPreset` (o `spawn` embutido). Com ambos, uma instalação padrão usa o subagente somente-leitura **sem configurar `reviewerPreset`**. Se faltar qualquer um, o plugin avisa por `logger.warn` e `/auto-review status` mostra:
+
+   ```text
+   Reviewer path: inline; degraded: true — no read-only Agent Preset is available; the reviewer has no tools and cannot read the workspace.
+   ```
+
+   A revisão continua rodando (e continua falhando fechada), mas só vê a requisição e a transcrição redigidas. Para recuperar o subagente, configure `reviewerProvider: spawn` e `reviewerPreset: auto-review-reader` (ou seu próprio preset somente-leitura). Um `reviewerPreset` explícito sempre vence; se o provider explícito não suporta `agentPreset` (`fork` herda a composição pai e não consegue montá-lo), a revisão falha fechada com um erro acionável em vez de degradar em silêncio.
 
 3. **Verifique que monta**:
 
@@ -107,7 +115,7 @@ Todos os plugins PerryLink estão no mercado embutido do DSH Desktop: **Market �
 O `dsh-auto-review` coloca um segundo modelo na cadeia de answerer de `approval/request`:
 
 1. **Seam oficial** — um answerer que reivindica somente as requisições que possui (política `ai`) e delega todo o resto via `next()`; o fluxo de aprovação humana nunca é curto-circuitado.
-2. **Subagente revisor somente-leitura** — um fork one-shot com allow-list de ferramentas `read`/`glob`/`grep` devolve um veredito estruturado `{ decision, reason, riskLevel }`. Pedidos do revisor são reconhecidos por identidade e delegados; `maxDepth` + a allow-list mantêm o revisor sem delegação.
+2. **Subagente revisor somente-leitura** — no 0.2.1+ é composto pelo preset incluído `auto-review-reader` (um fork one-shot em hosts antigos), com `read`/`glob`/`grep` como toda a sua superfície, e devolve um veredito estruturado `{ decision, reason, riskLevel }`. Pedidos do revisor são reconhecidos por identidade e delegados; `maxDepth` + a superfície somente-leitura mantêm o revisor sem delegação.
 3. **Falha fechada** — crash, timeout ou esquema inválido do revisor resolve por `fallbackPolicy` (padrão `rejected`); um veredito de negação devolve o motivo ao modelo chamador.
 4. **Roteamento por configuração** — políticas por ferramenta (`ai`/`human`/`never`) mais regras de risco por regex, tudo alterável por cordis.yml.
 5. **Motivos de negação chegam ao modelo** — o motivo do revisor é injetado no resultado da ferramenta negada (ligado ao callId); rejeições por fallback e por política `never` também injetam marcadores auditáveis (`[auto-review]` / `[auto-review-fallback]` / `[auto-review-never]`).
@@ -169,8 +177,10 @@ No recent denial #2 in this session (0 recorded).
                         │ yes
                         ▼
         ┌───────────────────────────────────┐
-        │ reviewer subagent (fork, one-shot)│
-        │  · toolFilter: read/glob/grep     │
+        │ reviewer subagent                 │
+        │  · read-only preset (stock 0.2.1+)│
+        │    or toolFilter (legacy <0.2.1)  │
+        │  · tools: read/glob/grep          │
         │  · outputSchema: {decision,       │
         │    reason, riskLevel}             │
         │  · timeout + req.signal abort     │
@@ -366,8 +376,8 @@ Chaves mais usadas:
 | `toolsPolicy.default` | `human` | Política para ferramentas não listadas (delegar ao answerer humano) |
 | `toolsPolicy.overrides` | `{}` | Política por ferramenta: `ai` / `human` / `never` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` casado antes da tabela de ferramentas; `field` seleciona `reason` (padrão), `toolName` ou `arguments` |
-| `reviewerProvider` | `fork` | Provider de subagente do revisor (backend fork in-process) |
-| `reviewerPreset` | *(nenhum)* | Id de Agent Preset somente-leitura; obrigatório quando o host expõe `startActivation` (0.2.1+) em vez de `toolFilter` |
+| `reviewerProvider` | `fork` | Provider de subagente do revisor. Com um preset e este campo não definido, a rota activation escolhe o `spawn` capaz de montá-lo; um `fork` explícito só alcança a seam `start` antiga ou o revisor sem ferramentas |
+| `reviewerPreset` | *(nenhum)* | Id de Agent Preset somente-leitura. Não definido, hosts 0.2.1+ usam o incluído `auto-review-reader` (só `read`/`glob`/`grep`); um valor explícito vence |
 | `reviewerModel` | *(herdado)* | Id do modelo revisor; não definido herda a rota do agente da sessão |
 | `reviewerModelProvider` | *(herdado)* | Rota de provider LLM para `reviewerModel`; não definida herda o provider do agente da sessão |
 | `reviewerReasoningEffort` | *(herdado)* | Esforço de raciocínio do revisor generativo: `off` / `low` / `high` / `max`. Não definido herda o padrão do host/modelo (nada é enviado); é encaminhado tanto para `agentOptions` do filho quanto para a chamada sem ferramentas. O backend Phocinae o ignora |
@@ -379,7 +389,7 @@ Chaves mais usadas:
 | `phocinae.maxStateChars` | `4096` | Teto do estado de decisão renderizado; um estado truncado pode negar mas nunca permitir |
 | `phocinae.allowRemoteEndpoint` | `false` | Permite endpoint não-loopback. O estado carrega o texto da chamada revisada, então isto é uma decisão explícita de egresso |
 | `reviewerTimeoutMs` | `60000` | Prazo do veredito; na expiração a política de fallback se aplica |
-| `reviewerTools` | `[read, glob, grep]` | Allow-list de ferramentas do filho revisor (deve ser não vazia) |
+| `reviewerTools` | `[read, glob, grep]` | Allow-list de ferramentas na seam `start` antiga (deve ser não vazia); a rota activation é limitada por um Agent Preset, e o incluído `auto-review-reader` é fixo em `read`/`glob`/`grep` — use um `reviewerPreset` explícito para outra superfície |
 | `fallbackPolicy` | `rejected` | Falha do revisor: `rejected` (falha fechada) / `delegate` / `allow-once` |
 | `maxReviewsPerTurn` | `10` | Orçamento real de vereditos de IA por turno aberto; além disso, requisições delegam |
 | `maxFailuresPerTurn` | `10` | Orçamento de falhas do revisor por turno aberto (padrão: `maxReviewsPerTurn`) |
@@ -387,11 +397,11 @@ Chaves mais usadas:
 | `reviewerGuidance` | *(nenhum)* | Orientação consultiva opcional anexada ao prompt do revisor |
 | `reviewerPolicyText` | *(nenhum)* | Política de julgamento em Markdown injetada no prompt do revisor (estilo Codex) |
 | `denyGuidance` | *(texto anti-contorno)* | Orientação anexada a todo motivo de negação injetado |
-| `contextBudget` | `{turns: 2, maxChars: 4000}` | Orçamento de transcrição compacta para o prompt do revisor (o turno aberto mais o anterior); `turns: 0` desabilita a seção — e um revisor cego nega ações autorizadas pelo usuário, então o runtime avisa quando 0 encontra uma política `ai`. O orçamento de caracteres é gasto nas linhas mais recentes |
-| `riskPolicy` | `{maxAutoAllow: high, onHighRisk: delegate}` | Vereditos `allow` acima de `maxAutoAllow` delegam ou negam |
+| `contextBudget` | `{turns: 2, maxChars: 4000}` | Orçamento de transcrição compacta para o prompt do revisor (o turno aberto mais o anterior), **incluindo o texto dos resultados de ferramentas**; argumentos e resultados passam redação por chave, inline e por formas conhecidas (melhor esforço, ver "Limites de segurança"). `turns: 0` desabilita a seção — e um revisor cego nega ações autorizadas pelo usuário, então o runtime avisa quando 0 encontra uma política `ai`. O orçamento de caracteres é gasto nas linhas mais recentes |
+| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | Vereditos `allow` acima de `maxAutoAllow` delegam ou negam; o padrão `medium` manda allows de risco alto para a cadeia humana |
 | `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | Disjuntor de rejeições |
 | `overrideTtlMs` | `300000` | Por quanto tempo um override `/auto-review approve` permanece utilizável |
-| `verdictCacheTtlMs` | `60000` | Reusa um veredito recente para um fingerprint idêntico de `tool + arguments`; `0` desabilita o cache. Só se aplica com `contextBudget.turns: 0` — um veredito dependente de transcrição não é reproduzível só por `tool + arguments` |
+| `verdictCacheTtlMs` | `60000` | Reusa um veredito recente para um fingerprint idêntico de `workspace + tool + arguments`; `0` desabilita o cache. O cwd da sessão faz parte do fingerprint, então um veredito nunca é reproduzido entre workspaces. Só se aplica com `contextBudget.turns: 0` — um veredito dependente de transcrição não é reproduzível só pelos argumentos |
 | `verdictCacheMaxEntries` | `256` | Máximo de fingerprints em cache antes da evicção do mais antigo |
 | `language` | `en` | Idioma da UI da saída do comando `/auto-review` (`en` \| `zh`) |
 | `allowUnmarkedAudit` | `false` | Força auditoria no log de sessão em hosts que descartam o marcador `ignorable` ou falham fechado em tipos de evento desconhecidos (host `0.1.2-rc.1`+) (perigoso: eventos sem marcador tornam sessões irrecuperáveis em outros lugares); o padrão é detectar-e-degradar (adaptado 2026-09-02, re-verificado contra `0.1.5-rc.2` em 2026-09-11): o envelope de sessão mantém seu campo ignorable apenas para compatibilidade de leitura de logs armazenados - Session.append ainda não consegue estampá-lo, então o comportamento do gate de auditoria não muda. |
@@ -474,9 +484,16 @@ Nunca uma concessão silenciosa. Todo caminho anormal (provider ausente, lacunas
 </details>
 
 <details>
+<summary>Uma instalação padrão inicia o subagente revisor somente-leitura?</summary>
+
+Sim, num host 0.2.1+ que ofereça o serviço `agentPresets` e um provider capaz de montar presets (`spawn`). No mount, o plugin registra seu Agent Preset somente-leitura `auto-review-reader` e roda o filho de activation sob ele; não é preciso `reviewerPreset`. Se faltar qualquer um dos dois pré-requisitos, o plugin não finge que um filho rodou: avisa, `/auto-review status` mostra `Reviewer path: inline; degraded: true`, e a revisão cai para uma chamada sem ferramentas (ainda falha fechada). Configurar `reviewerProvider: spawn` + `reviewerPreset` recupera o filho. `fork` não consegue montar um preset (herda a composição pai), então o caminho de preset nunca o escolhe.
+
+</details>
+
+<details>
 <summary>Onde meus dados são armazenados? Algo sai da máquina?</summary>
 
-O plugin não faz requisições de rede próprias e não escreve nada em disco; o ring buffer de relatório é em memória e limitado. Vereditos e rejeições são anexados como eventos de sessão apenas-log `autoReview/*` (envelope `ignorable: true`; hosts que não conseguem estampá-lo são detectados antes do primeiro append e degradam para um espelho em memória). Argumentos sensíveis são redigidos por nome de chave e heurísticas inline antes de entrar no prompt do revisor. O backend Phocinae envia apenas o texto do comando (redigido) a um endpoint loopback — nunca o motivo, a transcrição ou o caminho do workspace; um endpoint remoto exige `phocinae.allowRemoteEndpoint` explícito.
+O plugin não faz requisições de rede próprias e não escreve nada em disco; o ring buffer de relatório é em memória e limitado. Vereditos e rejeições são anexados como eventos de sessão apenas-log `autoReview/*` (envelope `ignorable: true`; hosts que não conseguem estampá-lo são detectados antes do primeiro append e degradam para um espelho em memória). Argumentos de ferramenta, **o texto dos resultados de ferramentas** e o texto de usuário/agente que entram no prompt do revisor são redigidos por nome de chave, heurística inline e formas de credencial conhecidas (`sk-…`, PAT do GitHub, chaves AWS/Google, JWT, chaves PEM…): melhor esforço, não um scanner. O backend Phocinae envia apenas o texto do comando (redigido) a um endpoint loopback — nunca o motivo, a transcrição ou o caminho do workspace; um endpoint remoto exige `phocinae.allowRemoteEndpoint` explícito.
 
 </details>
 
@@ -490,7 +507,7 @@ Não. O answerer reivindica apenas requisições de política `ai` e delega todo
 <details>
 <summary>Qual é o tamanho do custo de desempenho?</summary>
 
-O revisor generativo é um subagente fork one-shot por requisição de política `ai`, limitado pelo prazo `reviewerTimeoutMs` (padrão 60 s); um fingerprint idêntico de `tool + arguments` reusa o veredito recente dentro de `verdictCacheTtlMs` (só com `contextBudget.turns: 0`). O backend local Phocinae opcional não precisa de rota LLM alguma: um forward pass ≈21 ms (GPU aquecida) / ≈1,5 s (CPU single-thread) — medido em "Dados medidos".
+O revisor generativo é um subagente somente-leitura por requisição de política `ai` (activation composto por preset no 0.2.1+, fork one-shot em hosts antigos), limitado pelo prazo `reviewerTimeoutMs` (padrão 60 s); um fingerprint idêntico de `workspace + tool + arguments` reusa o veredito recente dentro de `verdictCacheTtlMs` (só com `contextBudget.turns: 0`). O backend local Phocinae opcional não precisa de rota LLM alguma: um forward pass ≈21 ms (GPU aquecida) / ≈1,5 s (CPU single-thread) — medido em "Dados medidos".
 
 </details>
 
@@ -498,12 +515,12 @@ O revisor generativo é um subagente fork one-shot por requisição de política
 
 - **O revisor é um modelo.** Seus vereditos são política consultiva, não um kernel de segurança; prefira regras `human`/`never` para operações irreversíveis.
 - **Falha fechada.** Todo caminho anormal (provider ausente, lacunas de capacidade, rejeição de start, timeout, stop reason que não é `completed`, veredito ausente/malformado, falha de correlação de auditoria) resolve por `fallbackPolicy`, padrão `rejected` — e a rejeição devolve um motivo auditável ao modelo. `allow-once` concede incondicionalmente; existe apenas para implantações não assistidas cujo admin aceita esse risco.
-- **Revisor somente-leitura.** A allow-list `toolFilter` do revisor (`read`/`glob`/`grep`) não pode escrever, editar, rodar bash, acessar a rede ou delegar (`maxDepth` = sua própria profundidade). Seu log de sessão é persistido e auditável.
+- **Revisor somente-leitura.** A superfície do revisor (`read`/`glob`/`grep`, seja pelo preset no 0.2.1+ ou pela allow-list `toolFilter` em hosts antigos) não pode escrever, editar, rodar bash, acessar a rede ou delegar (`maxDepth` = sua própria profundidade). Seu log de sessão é persistido e auditável.
 - **Revisor com contexto isolado.** Os passos do filho revisor são filtrados na seam documentada `agent/pre-step`: só o próprio prompt e os próprios resultados de ferramenta somente-leitura entram. Arquivos de instrução do workspace (`AGENTS.md` / `CLAUDE.md`) e plugins que injetam contexto são descartados do passo que esta seam controla. **O snapshot de runtime-context do próprio host é readmitido pelo loop após `agent/pre-step`; o firewall não o remove, então o revisor o vê.** Isto vale sob QUALQUER provider de subagente. O filtro é uma allow-list sobre FONTES de mensagem, então um plugin que declara um novo tipo de fonte também é descartado.
-- **Argumentos sensíveis são redigidos** (casamento por nome de chave: `token`, `password`, `api_key`, `Authorization`, credenciais, chaves privadas …) antes de entrar no prompt do revisor, e um argumento string livre ainda passa por uma heurística inline que mascara as grafias `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` e esquemas `Bearer`/`Basic` — que é como um segredo costuma aparecer numa chamada shell. O plugin nunca executa os argumentos revisados. Ambos os passes são best-effort, não um scanner de segredos: um segredo nu sem chave ao lado permanece visível, então não faça revisão por IA de ferramentas cujos valores de argumento você não pode mostrar a um modelo.
+- **Argumentos sensíveis e resultados de ferramentas são redigidos** (casamento por nome de chave: `token`, `password`, `api_key`, `Authorization`, credenciais, chaves privadas …) antes de entrar no prompt do revisor, e um texto livre ainda passa por uma heurística inline que mascara as grafias `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` e esquemas `Bearer`/`Basic` — que é como um segredo costuma aparecer numa chamada shell. **O texto de resultados (por exemplo a saída de `cat .env` ou `printenv`) passa pela mesma camada**, mais formas de credencial conhecidas (`sk-…`, `ghp_…`, `AKIA…`, JWT, blocos PEM). O plugin nunca executa os argumentos revisados. Estas camadas são best-effort, não um scanner: um segredo nu sem chave ao lado e sem forma reconhecível pode permanecer visível, então não faça revisão por IA de ferramentas cujos valores ou saída você não pode mostrar a um modelo.
 - **Desligamentos duros se explicam.** Uma ferramenta ou regra de risco `never` rejeita deterministicamente E registra um evento apenas-log `autoReview/rejection`, depois injeta um marcador `[auto-review-never]` no resultado da ferramenta negada — o modelo aprende que a ação é desabilitada duramente em vez de tentar de novo (verificado por invariante: marcador ⟺ evento).
 - **Disjuntor de rejeições.** Uma sequência de negações num turno dispara o disjuntor (`consecutiveDenies` / `windowDenies` dentro de `windowSize`), registrado como evento apenas-log `autoReview/circuit`; requisições posteriores seguem sua `action` (`delegate` / `reject` / `abort-turn`).
-- **Contexto do revisor é transcrição já apresentada.** `contextBudget` alimenta o revisor com conteúdo de sessão já apresentado. Com o modelo revisor padrão de mesma rota esse conteúdo fica dentro de um provider; configure `reviewerModel` para outro provider apenas se você aceita apresentar essa transcrição a ele.
+- **Contexto do revisor é transcrição já apresentada.** `contextBudget` alimenta o revisor com conteúdo de sessão já apresentado (texto de usuário/agente, argumentos de ferramentas, **resultados de ferramentas**); valores sensíveis passam a redação acima antes de sair do processo. Com o modelo revisor padrão de mesma rota esse conteúdo fica dentro de um provider; configure `reviewerModel` para outro provider apenas se você aceita apresentar essa transcrição a ele.
 - **`never` é mão única nesta camada.** Uma ferramenta ou regra de risco `never` rejeita antes de a cadeia humana ver a requisição — um botão de lockdown, não um padrão.
 
 ## Permissões e dados
@@ -514,7 +531,7 @@ O revisor generativo é um subagente fork one-shot por requisição de política
 
 ## Limitações conhecidas
 
-- **Duas exposições diferentes, duas respostas diferentes — nenhuma substitui a outra.** Contexto *injetado* (arquivos de instrução do workspace, injeções de plugins de terceiros) é injetado fresco em qualquer sessão nova de agente, então alcança o revisor identicamente sob `reviewerProvider: fork` e `reviewerProvider: spawn`; o snapshot de runtime-context do host é readmitido após a seam de pre-step e está explicitamente fora da alegação do firewall — medido byte-idêntico nos dois no mesmo pedido. O filtro de fontes de `agent/pre-step` fecha a metade workspace/terceiros sob qualquer provider; ele **não** remove o snapshot do host, que é readmitido após a seam. **`spawn` sozinho NÃO mantém instruções de workspace fora do revisor.** Separadamente, `fork` semeia o filho com os turnos completados da sessão delegante: esse histórico já é o próprio log do filho em vez de uma mensagem entrando num passo, então o filtro não o toca e só `spawn` o evita, com a cerca de transcrição não confiável no prompt do revisor como mitigação intermediária. Nos dois traces acima a semeadura não produziu mensagens adicionais, então seu impacto prático não foi quantificado.
+- **Duas exposições diferentes, duas respostas diferentes — nenhuma substitui a outra.** Contexto *injetado* (arquivos de instrução do workspace, injeções de plugins de terceiros) é injetado fresco em qualquer sessão nova de agente, então alcança o revisor identicamente sob `reviewerProvider: fork` e `reviewerProvider: spawn`; o snapshot de runtime-context do host é readmitido após a seam de pre-step e está explicitamente fora da alegação do firewall — medido byte-idêntico nos dois no mesmo pedido. O filtro de fontes de `agent/pre-step` fecha a metade workspace/terceiros sob qualquer provider; ele **não** remove o snapshot do host, que é readmitido após a seam. **`spawn` sozinho NÃO mantém instruções de workspace fora do revisor.** Separadamente, `fork` semeia o filho com os turnos completados da sessão delegante: esse histórico já é o próprio log do filho em vez de uma mensagem entrando num passo, então o filtro não o toca e só `spawn` o evita, com a cerca de transcrição não confiável no prompt do revisor como mitigação intermediária. Nos dois traces acima a semeadura não produziu mensagens adicionais, então seu impacto prático não foi quantificado. O caminho de preset padrão exige, portanto, um provider capaz de montar presets (`spawn`), que também evita a semeadura; um `reviewerProvider: fork` explícito sem preset mantém a exposição descrita aqui.
 - O revisor precisa de uma rota LLM funcional (herdada por padrão); sem uma, toda revisão cai no `fallbackPolicy` — nunca uma concessão silenciosa.
 - Nomes em `reviewerTools` precisam existir como ferramentas globais no perfil; um nome desconhecido falha o filho revisor ruidosamente no ponto mais cedo e cai no fallback.
 - Regras de risco casam o `reason` da requisição, o `toolName` ou os `arguments` redigidos da chamada conforme seu `field`; outras condições pertencem a `toolsPolicy.overrides`.

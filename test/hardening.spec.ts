@@ -89,6 +89,48 @@ describe('inline-secret redaction', () => {
   })
 })
 
+describe('tool-result redaction', () => {
+  /** One raw `tool/result` event carrying command output verbatim, as the runtime reads it. */
+  function resultEvent(text: string): never {
+    return {
+      type: 'tool/result',
+      seq: 0,
+      time: 0,
+      data: {
+        turn: 1,
+        step: 1,
+        message: { role: 'tool', toolCallId: 'call-1', content: [{ type: 'text', text }] },
+      },
+    } as never
+  }
+
+  it('masks known credential shapes in tool OUTPUT, not just tool arguments', () => {
+    // `cat .env` / `printenv` output has no `KEY=VALUE` guarantee for every
+    // line (and the reviewer never sees the file otherwise), so the bare
+    // credential shapes must be filtered from the result too.
+    const openai = 'sk-proj-abcdefghijklmnopqrstuvwx'
+    const github = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
+    const transcript = buildContextSection(
+      [resultEvent(`OPENAI_API_KEY=${openai}\nGITHUB_TOKEN=${github}\nnormal output`)],
+      { turns: 1, maxChars: 4000 },
+    )
+    expect(transcript).toContain('[tool result]')
+    expect(transcript).toContain('[REDACTED]')
+    expect(transcript).not.toContain(openai)
+    expect(transcript).not.toContain(github)
+    // Non-secret output survives, so the reviewer still gets evidence.
+    expect(transcript).toContain('normal output')
+  })
+
+  it('masks a PEM private-key block spanning multiple lines', () => {
+    const transcript = buildContextSection([
+      resultEvent('-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----'),
+    ], { turns: 1, maxChars: 4000 })
+    expect(transcript).not.toContain('MIIEowIBAAKCAQEA')
+    expect(transcript).toContain('[REDACTED]')
+  })
+})
+
 describe('truncated-evidence disclosure', () => {
   it('discloses truncation with the exact counts instead of a silent ellipsis', () => {
     const text = renderCallContext([callEvent(JSON.stringify({ command: 'x'.repeat(4000) }))], CallId('call-1'), 2000)

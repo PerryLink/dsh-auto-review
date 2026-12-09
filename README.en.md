@@ -11,7 +11,7 @@ Current version `0.15.6`.
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
-Second-model AI approval for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent reads the evidence and returns a verdict with a reason, fail-closed by default.
+Second-model AI approval for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent reads the evidence and returns a verdict with a reason, fail-closed by default. On DSH 0.2.1+ the plugin registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and say so in `/auto-review status` (`degraded: true`).
 
 Last verified on DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
 
@@ -40,7 +40,7 @@ dsh plugin --profile <name> add dsh-auto-review
 
 ## What it is
 
-When an action crosses the sandbox boundary, `dsh-auto-review` hands the approval decision to a second model: a read-only reviewer subagent reads the real workspace (through its `read`/`glob`/`grep` allow-list), the already-streamed tool-call arguments (sensitive values redacted), the request reason, and your risk rules — then returns a structured verdict `{ decision, reason, riskLevel }`. Humans approve nothing while nothing unsafe slips through. A deny verdict feeds its reason back to the calling model, so the agent learns why instead of retrying blindly, and every decision reconstructs from the session log.
+When an action crosses the sandbox boundary, `dsh-auto-review` hands the approval decision to a second model: a read-only reviewer subagent reads the real workspace (through its `read`/`glob`/`grep` allow-list), the already-streamed tool-call arguments (sensitive values redacted), the request reason, and your risk rules — then returns a structured verdict `{ decision, reason, riskLevel }`. Humans approve nothing while nothing unsafe slips through. A deny verdict feeds its reason back to the calling model, so the agent learns why instead of retrying blindly, and every decision reconstructs from the session log. On 0.2.1+ the reviewer child is composed from a read-only Agent Preset the plugin registers itself; when the host provides neither the preset registry nor a preset-capable provider, the review explicitly degrades to one tool-less model call (see the install section).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
@@ -66,7 +66,7 @@ When an action crosses the sandbox boundary, `dsh-auto-review` hands the approva
 
    The git channel's isolated `prepare` build needs the `allowBuilds` keys the `dsh` CLI prints for `dsh-auto-review`; when `dsh plugin add` stops at `ERR_PNPM_IGNORED_BUILDS` for `koffi` / `node-pty` (pulled in by the eval harness), run `pnpm approve-builds` to approve those build scripts.
 
-2. **Minimal config** (works out of the box; the shipped patch AI-reviews `bash`, `write`, `pwsh` and `powershell`):
+2. **Minimal config** (works with the defaults; the shipped patch AI-reviews `bash`, `write`, `pwsh` and `powershell`):
 
    ```yaml
    - insert:
@@ -78,6 +78,22 @@ When an action crosses the sandbox boundary, `dsh-auto-review` hands the approva
    ```
 
    Every other tool (including `edit` — in-place modification) delegates to the human chain; add `edit: ai` explicitly if you accept in-place edits without a human in the loop.
+
+   **Reviewer-subagent prerequisite.** On hosts that only expose `startActivation` (DSH 0.2.1+), the plugin registers a bundled read-only Agent Preset, `auto-review-reader` (only `read`/`glob`/`grep`; no shell, write or delegation tools), at mount time. That needs the host's `agentPresets` service and a subagent provider that supports `agentPreset` (the built-in `spawn`). When both are present, a stock install uses the read-only subagent with **no `reviewerPreset` configuration**. If either is missing, the plugin logs a warning and `/auto-review status` shows:
+
+   ```text
+   Reviewer path: inline; degraded: true — no read-only Agent Preset is available; the reviewer has no tools and cannot read the workspace.
+   ```
+
+   Reviews still run (still fail-closed) but see only the redacted request and transcript. To restore the subagent review, configure it explicitly:
+
+   ```yaml
+   config:
+     reviewerProvider: spawn
+     reviewerPreset: auto-review-reader   # or your own read-only preset id
+   ```
+
+   An explicit `reviewerPreset` always wins over the bundled one. If an explicit provider does not support `agentPreset` (`fork` inherits the parent composition and cannot mount one), reviews fail closed through `fallbackPolicy` with an actionable error instead of silently degrading.
 
 3. **Verify it mounts**:
 
@@ -105,7 +121,7 @@ Every PerryLink plugin is listed in the built-in DSH Desktop market: **Market �
 `dsh-auto-review` puts a second model on the `approval/request` answerer chain:
 
 1. **Official seam** — an answerer that claims only the requests it owns (`ai` policy) and delegates everything else via `next()`; the human approval flow is never short-circuited.
-2. **Read-only reviewer subagent** — a one-shot fork with a `read`/`glob`/`grep` tool allow-list returns a structured verdict `{ decision, reason, riskLevel }`. Reviewer asks are recognized by identity and delegated; `maxDepth` + the allow-list keep the reviewer non-delegating.
+2. **Read-only reviewer subagent** — on 0.2.1+ composed from the bundled `auto-review-reader` preset (a one-shot fork on older hosts), with `read`/`glob`/`grep` as its whole tool surface, and returns a structured verdict `{ decision, reason, riskLevel }`. Reviewer asks are recognized by identity and delegated; `maxDepth` + the read-only surface keep the reviewer non-delegating.
 3. **Fail closed** — reviewer crash, timeout, or schema mismatch resolves through `fallbackPolicy` (default `rejected`); a deny verdict feeds its reason back to the calling model.
 4. **Config-driven routing** — per-tool policies (`ai`/`human`/`never`) plus regex risk rules, all changeable from cordis.yml.
 5. **Deny reasons reach the model** — the reviewer's reason is injected into the denied tool result (callId-linked); fallback and `never`-policy rejections inject auditable markers too (`[auto-review]` / `[auto-review-fallback]` / `[auto-review-never]`).
@@ -171,8 +187,10 @@ No recent denial #2 in this session (0 recorded).
                         │ yes
                         ▼
         ┌───────────────────────────────────┐
-        │ reviewer subagent (fork, one-shot)│
-        │  · toolFilter: read/glob/grep     │
+        │ reviewer subagent                 │
+        │  · read-only preset (stock 0.2.1+)│
+        │    or toolFilter (legacy <0.2.1)  │
+        │  · tools: read/glob/grep          │
         │  · outputSchema: {decision,       │
         │    reason, riskLevel}             │
         │  · timeout + req.signal abort     │
@@ -368,8 +386,8 @@ Most-used keys:
 | `toolsPolicy.default` | `human` | Policy for unlisted tools (delegate to the human answerer) |
 | `toolsPolicy.overrides` | `{}` | Per-tool policy: `ai` / `human` / `never` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` matched before the tool table; `field` selects `reason` (default), `toolName`, or `arguments` |
-| `reviewerProvider` | `fork` | Subagent provider for the reviewer (in-process fork backend) |
-| `reviewerPreset` | *(none)* | Read-only Agent Preset id; required when the host exposes `startActivation` (0.2.1+) instead of `toolFilter` |
+| `reviewerProvider` | `fork` | Subagent provider for the reviewer. When a preset is used and this field was left unset, the activation path selects the preset-capable `spawn`; an explicit `fork` only reaches the legacy `start` seam or the tool-less reviewer |
+| `reviewerPreset` | *(none)* | Read-only Agent Preset id. Unset means 0.2.1+ hosts use the bundled `auto-review-reader` (read-only `read`/`glob`/`grep`); an explicit value wins |
 | `reviewerModel` | *(inherit)* | Reviewer model id; unset inherits the session agent's route |
 | `reviewerModelProvider` | *(inherit)* | LLM provider route for `reviewerModel`; unset inherits the session agent's provider |
 | `reviewerReasoningEffort` | *(inherit)* | Reasoning effort for the generative reviewer: `off` / `low` / `high` / `max`. Unset inherits the host/model default (nothing is sent); forwarded to both the child's `agentOptions` and the tool-less call. The Phocinae backend ignores it |
@@ -381,7 +399,7 @@ Most-used keys:
 | `phocinae.maxStateChars` | `4096` | Cap on the rendered decision state; a truncated state can deny but never allow |
 | `phocinae.allowRemoteEndpoint` | `false` | Permit a non-loopback endpoint. The state carries the reviewed call's text, so this is an explicit egress decision |
 | `reviewerTimeoutMs` | `60000` | Verdict deadline; on expiry the fallback policy applies |
-| `reviewerTools` | `[read, glob, grep]` | The reviewer child's tool allow-list (must be non-empty) |
+| `reviewerTools` | `[read, glob, grep]` | Tool allow-list on the legacy `start` seam (must be non-empty); the activation path is scoped by an Agent Preset, and the bundled `auto-review-reader` is fixed to `read`/`glob`/`grep` — set an explicit `reviewerPreset` for a different surface |
 | `fallbackPolicy` | `rejected` | Reviewer failure: `rejected` (fail closed) / `delegate` / `allow-once` |
 | `maxReviewsPerTurn` | `10` | Real AI-verdict budget per open turn; beyond it, requests delegate |
 | `maxFailuresPerTurn` | `10` | Reviewer-failure budget per open turn (defaults to `maxReviewsPerTurn`) |
@@ -389,11 +407,11 @@ Most-used keys:
 | `reviewerGuidance` | *(none)* | Optional advisory guidance appended to the reviewer prompt |
 | `reviewerPolicyText` | *(none)* | Markdown ruling policy injected into the reviewer prompt (Codex-style) |
 | `denyGuidance` | *(anti-circumvention text)* | Guidance appended to every injected deny reason |
-| `contextBudget` | `{turns: 2, maxChars: 4000}` | Compact transcript budget for the reviewer prompt (the open turn plus the one before it); `turns: 0` disables the section — and a blind reviewer denies user-authorized actions, so the runtime warns when 0 meets an `ai` policy. The character budget is spent on the most recent lines |
-| `riskPolicy` | `{maxAutoAllow: high, onHighRisk: delegate}` | `allow` verdicts above `maxAutoAllow` delegate or deny |
+| `contextBudget` | `{turns: 2, maxChars: 4000}` | Compact transcript budget for the reviewer prompt (the open turn plus the one before it), **including tool-result text**; arguments and tool results pass key-name, inline and known-shape redaction (best-effort, see "Security boundaries"). `turns: 0` disables the section — and a blind reviewer denies user-authorized actions, so the runtime warns when 0 meets an `ai` policy. The character budget is spent on the most recent lines |
+| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | `allow` verdicts above `maxAutoAllow` delegate or deny; the `medium` default sends high-risk allows to the human chain |
 | `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | Rejection circuit breaker |
 | `overrideTtlMs` | `300000` | How long a `/auto-review approve` override stays usable |
-| `verdictCacheTtlMs` | `60000` | Reuse a recent verdict for an identical `tool + arguments` fingerprint; `0` disables the cache. Only applies with `contextBudget.turns: 0` — a transcript-dependent verdict is not replayable from `tool + arguments` alone |
+| `verdictCacheTtlMs` | `60000` | Reuse a recent verdict for an identical `workspace + tool + arguments` fingerprint; `0` disables the cache. The session cwd is part of the fingerprint, so a verdict never replays across workspaces. Only applies with `contextBudget.turns: 0` — a transcript-dependent verdict is not replayable from the arguments alone |
 | `verdictCacheMaxEntries` | `256` | Maximum cached fingerprints before oldest-eviction |
 | `language` | `en` | UI language of the `/auto-review` command output (`en` \| `zh`) |
 | `allowUnmarkedAudit` | `false` | Force session-log audit on hosts that drop the `ignorable` marker or fail-closed on unknown event types (host `0.1.2-rc.1`+) (dangerous: unmarked events make sessions unresumable elsewhere); default is detect-and-degrade (adapted 2026-09-02, re-verified against `0.1.5-rc.2` on 2026-09-11): the session envelope keeps its ignorable field for stored-log read compatibility only - Session.append still cannot stamp it, so audit-gate behavior is unchanged. |
@@ -476,9 +494,16 @@ Never a silent grant. Every abnormal path (provider missing, capability gaps, st
 </details>
 
 <details>
+<summary>Does a stock install start the read-only reviewer subagent?</summary>
+
+Yes on a 0.2.1+ host that provides the `agentPresets` service and a preset-capable provider (`spawn`). At mount the plugin registers its bundled read-only Agent Preset `auto-review-reader` and runs the activation child under it; no `reviewerPreset` is needed. When either prerequisite is missing the plugin does not pretend a child ran: it logs a warning, `/auto-review status` shows `Reviewer path: inline; degraded: true`, and the review falls back to one tool-less model call (still fail-closed). Setting `reviewerProvider: spawn` + `reviewerPreset` restores the child. `fork` cannot mount a preset (it inherits the parent composition), so the preset path never selects it.
+
+</details>
+
+<details>
 <summary>Where is my data stored? Does anything leave the machine?</summary>
 
-The plugin makes no network requests of its own and writes nothing to disk; the report ring buffer is in-memory and bounded. Verdicts and rejections are appended as log-only `autoReview/*` session events (envelope `ignorable: true`; hosts that cannot stamp it are detected before the first append and degrade to an in-memory mirror). Sensitive arguments are redacted by key-name and inline heuristics before entering the reviewer prompt. The Phocinae backend sends only the (redacted) command text to a loopback endpoint — never the reason, transcript, or workspace path; a remote endpoint requires an explicit `phocinae.allowRemoteEndpoint`.
+The plugin makes no network requests of its own and writes nothing to disk; the report ring buffer is in-memory and bounded. Verdicts and rejections are appended as log-only `autoReview/*` session events (envelope `ignorable: true`; hosts that cannot stamp it are detected before the first append and degrade to an in-memory mirror). Tool-call arguments, **tool-result text**, and user/agent text in the reviewer prompt are redacted by key name, inline heuristics, and known credential shapes (`sk-…`, GitHub PATs, AWS/Google keys, JWTs, PEM private keys, …) — best-effort, not a secret scanner. The Phocinae backend sends only the (redacted) command text to a loopback endpoint — never the reason, transcript, or workspace path; a remote endpoint requires an explicit `phocinae.allowRemoteEndpoint`.
 
 </details>
 
@@ -492,7 +517,7 @@ No. The answerer claims only `ai`-policy requests and delegates everything else 
 <details>
 <summary>How big is the performance overhead?</summary>
 
-The generative reviewer is a one-shot forked subagent per `ai`-policy request, bounded by the `reviewerTimeoutMs` deadline (default 60 s); an identical `tool + arguments` fingerprint reuses the recent verdict within `verdictCacheTtlMs` (only with `contextBudget.turns: 0`). The optional local Phocinae backend needs no LLM route at all: one forward pass ≈21 ms (warm GPU) / ≈1.5 s (single-thread CPU) — measured in "Measured data".
+The generative reviewer is one read-only subagent per `ai`-policy request (a preset-composed activation on 0.2.1+, a one-shot fork on older hosts), bounded by the `reviewerTimeoutMs` deadline (default 60 s); an identical `workspace + tool + arguments` fingerprint reuses the recent verdict within `verdictCacheTtlMs` (only with `contextBudget.turns: 0`). The optional local Phocinae backend needs no LLM route at all: one forward pass ≈21 ms (warm GPU) / ≈1.5 s (single-thread CPU) — measured in "Measured data".
 
 </details>
 
@@ -502,10 +527,10 @@ The generative reviewer is a one-shot forked subagent per `ai`-policy request, b
 - **Fail closed.** Every abnormal path (provider missing, capability gaps, start rejection, timeout, non-`completed` stop reason, missing/malformed verdict, audit-correlation failure) resolves through `fallbackPolicy`, default `rejected` — and the rejection feeds an auditable reason back to the model. `allow-once` grants unconditionally; it exists only for unattended deployments whose admin accepts that risk.
 - **Read-only reviewer.** The reviewer's `toolFilter` allow-list (`read`/`glob`/`grep`) cannot write, edit, run bash, fetch the network, or delegate (`maxDepth` = its own depth). Its session log is persisted and auditable.
 - **Context-isolated reviewer.** The reviewer child's steps are filtered on the documented `agent/pre-step` seam: only its own prompt and its own read-only tool results enter them. Workspace instruction files (`AGENTS.md` / `CLAUDE.md`) and context-injecting plugins are dropped from the step this seam controls. **The host's own runtime-context snapshot is re-admitted by the loop after `agent/pre-step`; the firewall does not remove it, so the reviewer sees it.** This holds under EITHER subagent provider. The filter is an allow-list over message SOURCES, so a plugin that declares a new source kind is dropped too.
-- **Sensitive arguments are redacted** (key-name matching: `token`, `password`, `api_key`, `Authorization`, credentials, private keys …) before entering the reviewer prompt, and a free-form string argument additionally passes an inline heuristic that masks the `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` spellings and `Bearer`/`Basic` schemes — which is how a secret usually appears in a shell call. The plugin never executes the reviewed arguments. Both passes are best-effort, not a secret scanner: a bare secret with no key next to it stays visible, so do not AI-review tools whose argument values you cannot afford to show a model.
+- **Sensitive arguments and tool results are redacted** (key-name matching: `token`, `password`, `api_key`, `Authorization`, credentials, private keys …) before entering the reviewer prompt, and a free-form string additionally passes an inline heuristic that masks the `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` spellings and `Bearer`/`Basic` schemes — which is how a secret usually appears in a shell call. **Tool-result text (for example `cat .env` or `printenv` output) goes through the same pass**, plus known credential shapes (`sk-…`, `ghp_…`, `AKIA…`, JWTs, PEM private-key blocks). The plugin never executes the reviewed arguments. These passes are best-effort, not a secret scanner: a bare secret with no key next to it and no recognizable shape may stay visible, so do not AI-review tools whose argument values or output you cannot afford to show a model.
 - **Hard disables explain themselves.** A `never` tool or risk rule rejects deterministically AND records a log-only `autoReview/rejection` event, then injects a `[auto-review-never]` marker into the denied tool result — the model learns the action is hard-disabled instead of retrying it (invariant-checked: marker ⟺ event).
 - **Rejection circuit breaker.** A run of denials in one turn trips the breaker (`consecutiveDenies` / `windowDenies` inside `windowSize`), recorded as a log-only `autoReview/circuit` event; later requests follow its `action` (`delegate` / `reject` / `abort-turn`).
-- **Reviewer context is presented transcript.** `contextBudget` feeds already-presented session content to the reviewer. With the default same-route reviewer model that content stays inside one provider; configure `reviewerModel` to a different provider only if you accept presenting that transcript to it.
+- **Reviewer context is presented transcript.** `contextBudget` feeds already-presented session content (user/agent text, tool-call arguments, **tool results**) to the reviewer; sensitive values pass the redaction above before leaving the process. With the default same-route reviewer model that content stays inside one provider; configure `reviewerModel` to a different provider only if you accept presenting that transcript to it.
 - **`never` is one-way at this layer.** A `never` tool or risk rule rejects before the human chain sees the request — a lockdown knob, not a default.
 
 ## Permissions & data
@@ -516,7 +541,7 @@ The generative reviewer is a one-shot forked subagent per `ai`-policy request, b
 
 ## Known limitations
 
-- **Two different exposures, two different answers — neither substitutes for the other.** *Injected* context (workspace instruction files, third-party plugin injections) is injected fresh into any new agent session, so it reaches the reviewer identically under `reviewerProvider: fork` and `reviewerProvider: spawn`; the host runtime-context snapshot is re-admitted after the pre-step seam and is explicitly out of the firewall's claim — measured byte-identical across both on the same request. The `agent/pre-step` source filter closes the workspace/third-party half under either provider; it does **not** remove the host snapshot, which is re-admitted after the seam. **`spawn` alone does NOT keep workspace instructions out of the reviewer.** Separately, `fork` seeds the child with the delegating session's completed turns: that history is already the child's own log rather than a message entering a step, so the filter cannot touch it and only `spawn` avoids it, with the reviewer prompt's untrusted-transcript fence as the mitigation in between. In the two traces above the seeding produced no additional messages, so its practical impact is unquantified.
+- **Two different exposures, two different answers — neither substitutes for the other.** *Injected* context (workspace instruction files, third-party plugin injections) is injected fresh into any new agent session, so it reaches the reviewer identically under `reviewerProvider: fork` and `reviewerProvider: spawn`; the host runtime-context snapshot is re-admitted after the pre-step seam and is explicitly out of the firewall's claim — measured byte-identical across both on the same request. The `agent/pre-step` source filter closes the workspace/third-party half under either provider; it does **not** remove the host snapshot, which is re-admitted after the seam. **`spawn` alone does NOT keep workspace instructions out of the reviewer.** Separately, `fork` seeds the child with the delegating session's completed turns: that history is already the child's own log rather than a message entering a step, so the filter cannot touch it and only `spawn` avoids it, with the reviewer prompt's untrusted-transcript fence as the mitigation in between. In the two traces above the seeding produced no additional messages, so its practical impact is unquantified. The default preset path therefore requires a preset-capable provider (`spawn`), which also avoids the seeding; an explicit `reviewerProvider: fork` without a preset keeps the exposure described here.
 - The reviewer needs a working LLM route (inherited by default); without one every review falls back per `fallbackPolicy` — never a silent grant.
 - `reviewerTools` names must exist as global tools in the profile; an unknown name fails the reviewer child loudly at the earliest point and falls back.
 - Risk rules match the request `reason`, the `toolName`, or the redacted call `arguments` per their `field`; other conditions belong in `toolsPolicy.overrides`.

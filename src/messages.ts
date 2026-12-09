@@ -16,6 +16,7 @@ export interface Messages {
   readonly description: string
   readonly statusLine: (enabled: boolean) => string
   readonly reviewerLine: (backend: 'agent' | 'phocinae', model: string | undefined) => string
+  readonly reviewerPathLine: (path: string, degraded: boolean, preset?: string, detail?: string) => string
   readonly verdictsLine: (used: number, max: number) => string
   readonly failuresLine: (used: number, max: number) => string
   readonly circuitLine: (kind: string, count: number, action: string) => string
@@ -38,6 +39,13 @@ const EN: Messages = {
   description: 'enable or disable second-model AI auto-review for this session, inspect verdicts, or approve one retry',
   statusLine: enabled => `Auto-review is ${enabled ? 'ON' : 'OFF'} for this session.`,
   reviewerLine: (backend, model) => `Reviewer: ${backend === 'phocinae' ? 'local Phocinae decision service' : 'generative reviewer'}${model === undefined ? '' : ` (${model})`}.`,
+  reviewerPathLine: (path, degraded, preset, detail) => {
+    const label = preset === undefined ? '' : ` (read-only preset "${preset}")`
+    const verdict = degraded
+      ? `degraded: true — ${detail ?? 'no read-only Agent Preset is available; the reviewer has no tools and cannot read the workspace'}`
+      : 'degraded: false'
+    return `Reviewer path: ${path}${label}; ${verdict}.`
+  },
   verdictsLine: (used, max) => `AI verdicts this turn: ${used}/${max}`,
   failuresLine: (used, max) => `Reviewer failures this turn: ${used}/${max}`,
   circuitLine: (kind, count, action) => `Rejection circuit breaker tripped (${kind}: ${count} denials); later requests in this turn follow "${action}".`,
@@ -68,6 +76,13 @@ const ZH: Messages = {
   description: '为本会话启用或禁用第二模型 AI 自动审查、查看裁决统计，或批准一次重试',
   statusLine: enabled => `本会话的自动审查已${enabled ? '开启' : '关闭'}。`,
   reviewerLine: (backend, model) => `审查器：${backend === 'phocinae' ? '本机 Phocinae 决策服务' : '生成式审查器'}${model === undefined ? '' : `（${model}）`}。`,
+  reviewerPathLine: (path, degraded, preset, detail) => {
+    const label = preset === undefined ? '' : `（只读 preset "${preset}"）`
+    const verdict = degraded
+      ? `degraded: true —— ${detail ?? '没有可用的只读 Agent Preset；审查器无工具、无法读取工作区'}`
+      : 'degraded: false'
+    return `审查路径：${path}${label}；${verdict}。`
+  },
   verdictsLine: (used, max) => `本回合 AI 裁决数：${used}/${max}`,
   failuresLine: (used, max) => `本回合审查失败数：${used}/${max}`,
   circuitLine: (kind, count, action) => `拒绝熔断器已触发（${kind}：${count} 次拒绝）；本回合后续请求按 "${action}" 处理。`,

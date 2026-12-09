@@ -111,7 +111,10 @@ export class StandaloneReviewer {
   review(input: StandaloneReviewInput): StandaloneVerdict {
     const now = Date.now()
     const rawArguments = input.args === undefined ? undefined : safeStringify(input.args)
-    const fp = rawArguments === undefined ? undefined : fingerprint(input.tool, rawArguments)
+    // The standalone MCP reviewer has no session/workspace: it caches within
+    // the one process it serves, so the workspace component is the empty
+    // string (the DSH-side runtime passes the session cwd instead).
+    const fp = rawArguments === undefined ? undefined : fingerprint(input.tool, rawArguments, '')
     if (fp !== undefined) {
       const hit = this.cache.get(fp, now)
       if (hit !== undefined) {

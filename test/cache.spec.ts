@@ -9,49 +9,60 @@
 import { describe, expect, it } from 'vitest'
 import { VerdictCache, canonicalArguments, fingerprint } from '../src/index.ts'
 
+/** The workspace every normalization test fingerprints in. */
+const WS = '/work/alpha'
+
 describe('fingerprint normalization', () => {
   it('is stable across object key order', () => {
-    const first = fingerprint('bash', '{"command":"ls","cwd":"/tmp"}')
-    const second = fingerprint('bash', '{"cwd":"/tmp","command":"ls"}')
+    const first = fingerprint('bash', '{"command":"ls","cwd":"/tmp"}', WS)
+    const second = fingerprint('bash', '{"cwd":"/tmp","command":"ls"}', WS)
     expect(first).toBeDefined()
     expect(first).toBe(second)
   })
 
   it('is stable across JSON formatting (whitespace)', () => {
-    expect(fingerprint('bash', '{ "command" : "ls" }')).toBe(fingerprint('bash', '{"command":"ls"}'))
+    expect(fingerprint('bash', '{ "command" : "ls" }', WS)).toBe(fingerprint('bash', '{"command":"ls"}', WS))
   })
 
   it('strips volatile fields (timestamp, request id, nonce)', () => {
-    expect(fingerprint('bash', '{"command":"ls","timestamp":123}'))
-      .toBe(fingerprint('bash', '{"command":"ls","timestamp":999}'))
-    expect(fingerprint('bash', '{"command":"ls","requestId":"r1"}'))
-      .toBe(fingerprint('bash', '{"command":"ls","requestId":"r2"}'))
-    expect(fingerprint('bash', '{"command":"ls","nonce":"n1"}'))
-      .toBe(fingerprint('bash', '{"command":"ls","nonce":"n2"}'))
+    expect(fingerprint('bash', '{"command":"ls","timestamp":123}', WS))
+      .toBe(fingerprint('bash', '{"command":"ls","timestamp":999}', WS))
+    expect(fingerprint('bash', '{"command":"ls","requestId":"r1"}', WS))
+      .toBe(fingerprint('bash', '{"command":"ls","requestId":"r2"}', WS))
+    expect(fingerprint('bash', '{"command":"ls","nonce":"n1"}', WS))
+      .toBe(fingerprint('bash', '{"command":"ls","nonce":"n2"}', WS))
   })
 
   it('keeps semantic target keys in the fingerprint (no over-stripping)', () => {
     // `id` names the action's target, not transient metadata: two different
     // ids must NOT collapse into one verdict.
-    expect(fingerprint('bash', '{"command":"rm","id":"a"}'))
-      .not.toBe(fingerprint('bash', '{"command":"rm","id":"b"}'))
+    expect(fingerprint('bash', '{"command":"rm","id":"a"}', WS))
+      .not.toBe(fingerprint('bash', '{"command":"rm","id":"b"}', WS))
   })
 
   it('treats different tools or arguments as distinct fingerprints', () => {
-    expect(fingerprint('bash', '{"command":"ls"}')).not.toBe(fingerprint('write', '{"command":"ls"}'))
-    expect(fingerprint('bash', '{"command":"ls"}')).not.toBe(fingerprint('bash', '{"command":"rm"}'))
+    expect(fingerprint('bash', '{"command":"ls"}', WS)).not.toBe(fingerprint('write', '{"command":"ls"}', WS))
+    expect(fingerprint('bash', '{"command":"ls"}', WS)).not.toBe(fingerprint('bash', '{"command":"rm"}', WS))
+  })
+
+  it('scopes the fingerprint to the workspace (same args, different cwd = miss)', () => {
+    // The same command is a different action under a different workspace
+    // root; a cached allow must never cross that boundary.
+    expect(fingerprint('bash', '{"command":"cat secrets"}', '/work/alpha'))
+      .not.toBe(fingerprint('bash', '{"command":"cat secrets"}', '/work/beta'))
   })
 
   it('returns undefined for missing or unparseable arguments (fail-closed → second model)', () => {
-    expect(fingerprint('bash', undefined)).toBeUndefined()
-    expect(fingerprint('bash', '{not json')).toBeUndefined()
+    expect(fingerprint('bash', undefined, WS)).toBeUndefined()
+    expect(fingerprint('bash', '{not json', WS)).toBeUndefined()
   })
 
   it('produces a hex digest, never the plaintext arguments', () => {
-    const digest = fingerprint('bash', '{"command":"curl","token":"secret-token"}')
+    const digest = fingerprint('bash', '{"command":"curl","token":"secret-token"}', WS)
     expect(digest).toMatch(/^[0-9a-f]{64}$/u)
     expect(digest).not.toContain('secret-token')
     expect(digest).not.toContain('curl')
+    expect(digest).not.toContain(WS)
   })
 })
 

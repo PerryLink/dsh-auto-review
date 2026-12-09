@@ -104,12 +104,21 @@ export interface ReviewerProviderCapabilities {
   readonly outputSchema?: boolean
   /** Legacy only: whether the provider supports a per-child tool allow-list. */
   readonly toolFilter?: boolean
+  /** Whether the provider can mount an independent Agent Preset for the child. */
+  readonly agentPreset?: boolean
 }
 
 /** A registered provider, as far as the reviewer reads it. */
 export interface ReviewerProvider {
   /** Start-time capabilities; absent on mocks, whose service validates at start. */
   readonly capabilities?: ReviewerProviderCapabilities
+  /**
+   * Whether a child starts on a seed of the parent's transcript. The host
+   * refuses an independent `agentPreset` on such a provider (the preset would
+   * not scope the inherited composition), so the reviewer must not select it
+   * for the activation path.
+   */
+  readonly inheritsParentContext?: boolean
 }
 
 /** The legacy one-shot start request (`dsh <= 0.2.1-alpha`). */

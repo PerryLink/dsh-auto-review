@@ -6,6 +6,12 @@
 # declaration auto-registers its browser half (a session-header action), and
 # the host half registers an `autoReview` session projection whenever the
 # profile provides the session-projection capability (the web profile does).
+#
+# The reviewer's read-only Agent Preset is NOT declared here: on hosts that
+# expose `agentPresets` (0.2.1+), the plugin registers `auto-review-reader`
+# itself at mount and uses the preset-capable `spawn` provider when
+# `reviewerProvider` was left at its default. No profile row is required.
+# Set `reviewerPreset` only to override that composition.
 - insert:
     - id: auto-review
       name: dsh-auto-review
