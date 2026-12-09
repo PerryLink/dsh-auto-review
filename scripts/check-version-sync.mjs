@@ -11,6 +11,7 @@ const version = pkg.version
 const failures = []
 const warnings = []
 
+/** @param {string} file */
 const currentVersion = (file) => {
   if (!fs.existsSync(path.join(root, file))) return { found: false }
   const text = fs.readFileSync(path.join(root, file), 'utf8')
