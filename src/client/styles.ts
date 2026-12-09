@@ -4,28 +4,39 @@
  * whose selectors are all scoped under `[data-dsh-auto-review]`.
  *
  * The panel itself is portalled onto `document.body`, outside that scope, so
- * it repeats the custom-property block and positions itself `fixed` from the
- * inline coordinates the component computes off the button's rect.
+ * it carries its own explicit `--ar-*` fallbacks (white surface, dark text)
+ * and positions itself `fixed` from the inline coordinates the component
+ * computes off the button's rect.
+ *
+ * The header button deliberately inherits the host's text colour and derives
+ * its border/hover tint from `currentColor`: the host has no
+ * `--dsw-color-text` token (its design tokens are named `--dsw-alias-*`), so
+ * a hard-coded dark fallback made the trigger invisible on the dark theme's
+ * light-on-dark header.
  * @module dsh-auto-review/client/styles
  */
 
 const STYLE_ID = 'dsh-auto-review-panel-styles'
 
-const CSS = `
-[data-dsh-auto-review],
-[data-dsh-auto-review-panel] {
-  --ar-allow: var(--dsw-color-success, #16a34a);
-  --ar-deny: var(--dsw-color-danger, #dc2626);
-  --ar-fallback: var(--dsw-color-warning, #d97706);
-  --ar-escalation: var(--dsw-color-warning, #d97706);
-  --ar-border: var(--dsw-color-border, rgba(128, 128, 128, 0.3));
-  --ar-bg: var(--dsw-color-surface, #ffffff);
-  --ar-fg: var(--dsw-color-text, #1f2328);
-  --ar-muted: var(--dsw-color-text-muted, #6b7280);
+/**
+ * The stylesheet source, exported so tests can assert the theme-safety rules
+ * without a DOM. Kept as a plain string: the client bundle cannot use the
+ * CSS-module pipeline.
+ */
+export const PANEL_CSS = `
+[data-dsh-auto-review] {
+  color: inherit;
   font-family: inherit;
-  color: var(--ar-fg);
 }
 [data-dsh-auto-review-panel] {
+  --ar-allow: #16a34a;
+  --ar-deny: #dc2626;
+  --ar-fallback: #d97706;
+  --ar-escalation: #d97706;
+  --ar-border: rgba(128, 128, 128, 0.3);
+  --ar-bg: #ffffff;
+  --ar-fg: #1f2328;
+  --ar-muted: #6b7280;
   position: fixed;
   z-index: 1000;
   width: 360px;
@@ -33,6 +44,8 @@ const CSS = `
   max-height: 70vh;
   overflow-y: auto;
   background: var(--ar-bg);
+  color: var(--ar-fg);
+  color-scheme: light;
   border: 1px solid var(--ar-border);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
@@ -47,14 +60,16 @@ const CSS = `
   gap: 4px;
   cursor: pointer;
   background: transparent;
-  border: 1px solid var(--ar-border);
+  color: inherit;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
   border-radius: 6px;
   padding: 3px 8px;
   font-size: 12px;
-  color: var(--ar-fg);
 }
 [data-dsh-auto-review-button]:hover {
   background: rgba(128, 128, 128, 0.12);
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 [data-dsh-auto-review-section] {
   margin: 8px 0;
@@ -129,7 +144,7 @@ export function installPanelStyles(): () => void {
   if (document.getElementById(STYLE_ID) !== null) return () => undefined
   const element = document.createElement('style')
   element.id = STYLE_ID
-  element.textContent = CSS
+  element.textContent = PANEL_CSS
   document.head.appendChild(element)
   return () => {
     element.remove()
