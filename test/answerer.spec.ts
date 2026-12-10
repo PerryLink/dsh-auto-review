@@ -108,7 +108,7 @@ describe('auto-review answerer', () => {
     expect(prompt).not.toContain('not found or unparseable')
   })
 
-  it('routes audit through the plugin-record writer, which stamps ignorable itself', async () => {
+  it('writes the legacy autoReview spelling under the unmarked opt-in on a writer-less host', async () => {
     const harness = await auditHarness({ toolsPolicy: { overrides: { bash: 'ai' } } })
     await dispatchAskedApproval(harness.ctx, harness.session, {
       agent: harness.agent,
@@ -116,13 +116,13 @@ describe('auto-review answerer', () => {
       callId: CallId('call-1'),
       reason: 'escalate sandbox',
     }, next)
-    // A host that exposes `appendPluginRecord` gets the namespaced record type;
-    // that writer stamps `ignorable: true` itself, so no surface intent is owed
-    // and nothing needs to go through the public `append` signature.
+    // The pinned alpha peers export no appendPluginRecord, so with the
+    // unmarked opt-in the record rides the legacy Session.append spelling.
+    // On rc.4+ hosts the same write goes through appendPluginRecord as
+    // plugin:dsh-auto-review/verdict with ignorable stamped by the host;
+    // audit-degradation.spec.ts pins the thrown-writer fallback.
     const verdictEvent = harness.session.snapshotEvents().find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
     expect(verdictEvent).toBeDefined()
-    expect(verdictEvent?.type).toBe('plugin:dsh-auto-review/verdict')
-    expect((verdictEvent as { ignorable?: boolean } | undefined)?.ignorable).toBe(true)
   })
 
   it('delegates tools not covered by the policy table (default human)', async () => {

@@ -129,7 +129,7 @@ dsh plugin --profile <name> add dsh-auto-review
 3. **失败关闭** —— 审查器崩溃、超时或 schema 不匹配都会经由 `fallbackPolicy`（默认 `rejected`）处理；拒绝裁决会把理由反馈给调用模型。
 4. **配置驱动路由** —— 按工具策略（`ai`/`human`/`never`）加正则风险规则，全部可在 cordis.yml 中修改。
 5. **拒绝理由传达给模型** —— 审查器的理由会注入被拒绝的工具结果（callId 关联）；fallback 与 `never` 策略拒绝也会注入可审计标记（`[auto-review]` / `[auto-review-fallback]` / `[auto-review-never]`）。
-6. **完整审计追踪** —— 仅日志的 `autoReview/verdict` + `autoReview/rejection` 会话事件（信封 `ignorable: true`），外加一个可选的 invariant 配套插件来强制「标记 ⟺ 事件」。
+6. **完整审计追踪** —— 仅日志的 `autoReview/verdict` + `autoReview/rejection` 会话事件（在暴露 `appendPluginRecord` 的宿主上以信封 `ignorable: true` 标记的 `plugin:dsh-auto-review/*` 记录写入；没有该写入器的宿主降级为内存镜像），外加一个可选的 invariant 配套插件来强制「标记 ⟺ 事件」。
 7. **安全旋钮** —— 拒绝熔断器（每轮 3 次连续拒绝，或最近 10 次裁决中 6 次拒绝）、风险等级策略、一次性 `/auto-review approve` 覆盖，以及会向模型自我解释的 `never` 策略硬禁用。
 8. **可选审查上下文** —— 有界紧凑记录（`contextBudget`）加 Codex 风格 Markdown 裁决策略（`reviewerPolicyText`）。
 
@@ -414,7 +414,7 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `verdictCacheTtlMs` | `60000` | 对相同 `工作区 + 工具 + 参数` 指纹复用近期裁决的时长；`0` 关闭缓存。工作区（会话 cwd）是指纹的一部分，裁决不会跨工作区重放。仅在 `contextBudget.turns: 0` 时生效——依赖会话记录的裁决无法仅凭参数重放 |
 | `verdictCacheMaxEntries` | `256` | 缓存指纹上限，超出后淘汰最旧条目 |
 | `language` | `en` | `/auto-review` 命令输出的界面语言（`en` \| `zh`） |
-| `allowUnmarkedAudit` | `false` | 在丢弃 `ignorable` 标记或对未知事件类型失败关闭的宿主上强制写入会话日志审计（宿主 `0.1.2-rc.1`+）（危险：未标记事件会让会话在其他地方无法恢复）；默认是探测并降级（2026-09-02 适配，2026-09-11 针对 `0.1.5-rc.2` 复核）：会话信封保留 ignorable 字段但仅用于存量日志读取兼容——Session.append 仍无法盖章，门控行为不变 |
+| `allowUnmarkedAudit` | `false` | 在丢弃 `ignorable` 标记或对未知事件类型失败关闭的宿主上强制写入会话日志审计（宿主 `0.1.2-rc.1`+）（危险：未标记事件会让会话在其他地方无法恢复）；默认是探测并降级（2026-09-02 适配，2026-09-11 针对 `0.1.5-rc.2` 复核）：会话信封保留 ignorable 字段但仅用于存量日志读取兼容——Session.append 仍无法盖章，门控行为不变 在暴露 `appendPluginRecord` 的宿主上（0.2.2-rc.4+）记录改走该写入器，此开关在那儿不需要——但 0.2.3-alpha 线又移除了该导出，那儿仍只有靠此开关强制写入。 |
 
 </details>
 
@@ -503,7 +503,7 @@ config:
 <details>
 <summary>我的数据存在哪？会外发吗？</summary>
 
-插件自身不发起网络请求、不向磁盘写任何内容；报告环形缓冲在内存中且有界。裁决与拒绝写入仅日志的 `autoReview/*` 会话事件（信封 `ignorable: true`；不支持的宿主在首次追加前被探测出来并降级为内存镜像）。审查器提示词里的工具调用参数、**工具结果**与用户/代理文本会按键名、内联启发式与已知密钥形态（`sk-…`、GitHub PAT、AWS/Google key、JWT、PEM 私钥等）脱敏——但这是尽力而为，不是密钥扫描器。Phocinae 后端只把（脱敏后的）命令文本发给 loopback 端点——理由、转录与工作区路径都不发送；远程端点需显式设置 `phocinae.allowRemoteEndpoint`。
+插件自身不发起网络请求、不向磁盘写任何内容；报告环形缓冲在内存中且有界。裁决与拒绝写入仅日志的 `autoReview/*` 会话事件（在暴露 `appendPluginRecord` 的宿主上以 `plugin:dsh-auto-review/*` 记录写入、由宿主自己盖信封的 `ignorable: true`；没有写入器的宿主在首次追加前被探测出来并降级为内存镜像，写入器中途抛错时那一条改走内存镜像且进程内会话日志审计随即锁死禁用）。审查器提示词里的工具调用参数、**工具结果**与用户/代理文本会按键名、内联启发式与已知密钥形态（`sk-…`、GitHub PAT、AWS/Google key、JWT、PEM 私钥等）脱敏——但这是尽力而为，不是密钥扫描器。Phocinae 后端只把（脱敏后的）命令文本发给 loopback 端点——理由、转录与工作区路径都不发送；远程端点需显式设置 `phocinae.allowRemoteEndpoint`。
 
 </details>
 
@@ -537,7 +537,7 @@ config:
 
 - **权限**：workshop 清单声明 `session:append`、`approval:answer`、`subagent:spawn`、`command:register` 与 `tools:observe`。
 - **数据**：不向磁盘写入任何内容；报告环形缓冲在内存中且有界。自身不发起网络请求。
-- **会话日志**：`autoReview/*` 事件携带审查器身份、裁决、理由、风险与耗时——以信封 `ignorable: true` 标记追加，任何构建都能加载日志。`Session.append` 早于该标记的宿主（迄今发布的所有 rc 版本，至 `0.1.1-rc.2`——任何发布版都还未盖标记）会在首次追加前被探测出来（peer 版本预检 + 返回信封探测）；宿主 `0.1.2-rc.1`、`0.1.3-alpha.2` 与 `0.1.5-rc.2` 在信封上保留 `ignorable` 字段，但 `Session.append` 没有任何方式为其盖章（其第三参数是仅用于 surface 事件的 `SurfaceIntent`），且持久化读取路径拒绝未标记的未知事件类型，因此这些版本线——以及无法解析的版本——同样在首次追加前 fail closed。审计降级为内存镜像 + 无标记反馈，会话日志始终保持可加载。
+- **会话日志**：`autoReview/*` 事件携带审查器身份、裁决、理由、风险与耗时。在暴露 `appendPluginRecord` 的宿主上（0.2.2-rc.4+），它们以 `plugin:dsh-auto-review/*` 记录写入，信封的 `ignorable: true` 标记由宿主自己盖章，任何构建都能加载日志，读取方把两种拼写折回同一词表。`Session.append` 本身仍盖不上该标记（其第三参数是仅用于 surface 事件的 `SurfaceIntent`），且持久化读取路径拒绝未标记的未知事件类型，因此没有 plugin-record 写入器的宿主——包括再次移除了该导出的 0.2.3-alpha 线——会在首次追加前被探测出来（peer 版本预检）并 fail closed。若 plugin-record 写入器中途抛错，那一条记录改走内存镜像，整个进程的会话日志审计随即锁死为禁用。审计降级为内存镜像 + 无标记反馈，会话日志始终保持可加载。
 
 ## 已知限制
 
@@ -547,7 +547,7 @@ config:
 - 风险规则按各自的 `field` 匹配请求的 `reason`、`toolName` 或脱敏后的调用 `arguments`；其他条件应放入 `toolsPolicy.overrides`。
 - `/auto-review approve` 覆盖授权的是下一次对同一工具的审查，而不是那次确切的历史调用；同一工具上的不同操作也会消耗它。
 - 裁决事件是仅日志的；Web 审查面板读取折叠后的 `autoReview` 投影（原始事件流绝不会到达浏览器插件）。
-- `autoReview/state` 与 `autoReview/verdict` 在支持标记的宿主上以信封 `ignorable: true` 追加，任何 harness 构建都能加载日志——不认识这些仓库外类型的读取方直接跳过这些记录。已发布的 rc 宿主（rc.1–rc.8）上运行时会检测到标记被丢弃并完全不写这些事件（内存镜像继续提供命令、预算、熔断器与 `approve`）；pre-0.5.1 版本污染的会话可用 `dsh-permission-rules` 的 `scripts/repair-session-logs.mjs` 修复（其默认目标集已覆盖全部五种 `autoReview/*` 事件）。
+- `autoReview/state` 与 `autoReview/verdict` 在暴露 `appendPluginRecord` 的宿主上（0.2.2-rc.4+）以 `plugin:dsh-auto-review/*` 记录写入（信封 `ignorable: true`，由宿主盖章），任何 harness 构建都能加载日志——不认识这些仓库外类型的读取方直接跳过这些记录，本插件的读取方把两种拼写折回同一词表。在没有该写入器的宿主上（包括 0.2.3-alpha 线），运行时会在首次追加前探测到缺失的写入器并完全不写这些事件（内存镜像继续提供命令、预算、熔断器与 `approve`）；pre-0.5.1 版本污染的会话可用 `dsh-permission-rules` 的 `scripts/repair-session-logs.mjs` 修复（其默认目标集已覆盖全部五种 `autoReview/*` 事件）。
 - git 渠道需要 `dsh` CLI 为 `dsh-auto-review` 打印的 `allowBuilds` 键。仓库自带 `pnpm-workspace.yaml`，为 `esbuild` 以及原生宿主包（`@deepseek-ai/dsh-subprocess-local`、`node-pty`、`koffi`）声明 `allowBuilds`；`typescript` + `tsdown` 在 `devDependencies` 中，git 安装会装它们并运行 `prepare`。
 - 可选的 invariant 配套插件需要 `invariants` 服务（agent-spine 组合，如 headless/ACP）；普通 web profile 不提供该服务，所以该行在 bundle 补丁中默认被注释。
 

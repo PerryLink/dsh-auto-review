@@ -148,6 +148,42 @@ describe('audit-disabled degradation (rc.6 host)', () => {
   })
 })
 
+describe('writer throws mid-flight: fall back to the in-memory mirror', () => {
+  it('mirrors the verdict and uses marker-free feedback when appendPluginRecord throws', async () => {
+    const { loadAppendPluginRecord } = await import('../src/audit.ts')
+    const throwing = vi.fn(() => { throw new Error('plugin record refused') })
+    vi.mocked(loadAppendPluginRecord).mockReturnValue(throwing as never)
+    try {
+      const harness = await mountHarness({ toolsPolicy: { overrides: { bash: 'ai' } } }, denyScript)
+      const callId = CallId('call-writer-throws')
+      const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+        agent: harness.agent,
+        toolName: 'bash',
+        callId,
+      }, next)
+      expect(outcome).toBe('rejected')
+      // Nothing durable landed: the refused record must not leave a
+      // half-written audit event behind.
+      expect(harness.session.snapshotEvents().some(event => auditEventTypeOf(event.type) === 'autoReview/verdict')).toBe(false)
+      // The verdict still counted in memory, and the feedback is the
+      // marker-free variant -- a marked text would assert an invariant
+      // against a record that does not exist.
+      const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+        isError: true,
+        content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
+      }, async () => ({ kind: 'accept' }))
+      expect(decision).toMatchObject({ kind: 'block' })
+      const feedback = (decision as { feedback: { text: string }[] }).feedback
+      expect(feedback[0]!.text).toContain('destructive')
+      expect(feedback[0]!.text).not.toMatch(/\[auto-review/u)
+      const status = invoke(harness.commands.registered[0], harness, 'status')
+      expect((status as { text: string }).text).toContain('Session-log audit is disabled on this host')
+    } finally {
+      vi.mocked(loadAppendPluginRecord).mockReset()
+    }
+  })
+})
+
 describe('fail-closed audit for unresolvable versions', () => {
   it('decides before the first append: no probe append pollutes the log', async () => {
     const { peerSessionVersion } = await import('../src/audit.ts')

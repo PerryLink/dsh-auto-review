@@ -66,15 +66,17 @@ describe('request-local structured receipts', () => {
     runtime.dispose()
   })
 
-  it.each(['allow', 'deny'] as const)('records %s with public association onto the audit event', async decision => {
+  it.each(['allow', 'deny'] as const)('records %s with public association and no custom audit writes', async decision => {
     const harness = await mountHarness(ai, () => ({ verdict: { decision, reason: 'evidence' } }))
     const answer = await harness.ctx.autoReviewRuntime.answerDetailed(requestFor(harness), allow)
     expect(receiptOf(answer)).toMatchObject({ sessionId: 'harness-session', approvalId: 'asked-one', callId: 'one', category: 'review', decision, reason: 'evidence', configuredReviewerBackend: 'mock', cached: false })
     expect(answer.outcome).toBe(decision === 'allow' ? 'allowed-once' : 'rejected')
-    // The audit event is now written on every supported host, so the receipt's
-    // public association must survive onto it — not be skipped to stay clean.
-    const verdict = harness.session.snapshotEvents().find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
-    expect((verdict?.data as { approvalId?: string } | undefined)?.approvalId).toBe('asked-one')
+    // On the alpha line the plugin-record writer does not exist and no
+    // unmarked opt-in is set, so answerDetailed writes no audit event at
+    // all: the receipt is the only association carrier. (Hosts that expose
+    // appendPluginRecord write plugin:dsh-auto-review/verdict instead --
+    // covered in answerer.spec.ts.)
+    expect(harness.session.snapshotEvents().some(event => auditEventTypeOf(event.type) === 'autoReview/verdict')).toBe(false)
   })
 
   it.each([
