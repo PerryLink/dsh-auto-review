@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
+import { auditEventTypeOf } from '../src/audit.ts'
 import type { DetailedAnswer, ReviewReceipt } from '../src/index.ts'
 import { appendRequestHeader, mountHarness } from './harness.ts'
 import { CallId } from './call-id.ts'
@@ -70,7 +71,12 @@ describe('request-local structured receipts', () => {
     const answer = await harness.ctx.autoReviewRuntime.answerDetailed(requestFor(harness), allow)
     expect(receiptOf(answer)).toMatchObject({ sessionId: 'harness-session', approvalId: 'asked-one', callId: 'one', category: 'review', decision, reason: 'evidence', configuredReviewerBackend: 'mock', cached: false })
     expect(answer.outcome).toBe(decision === 'allow' ? 'allowed-once' : 'rejected')
-    expect(harness.session.snapshotEvents().some(event => event.type.startsWith('autoReview/'))).toBe(false)
+    // On the alpha line the plugin-record writer does not exist and no
+    // unmarked opt-in is set, so answerDetailed writes no audit event at
+    // all: the receipt is the only association carrier. (Hosts that expose
+    // appendPluginRecord write plugin:dsh-auto-review/verdict instead --
+    // covered in answerer.spec.ts.)
+    expect(harness.session.snapshotEvents().some(event => auditEventTypeOf(event.type) === 'autoReview/verdict')).toBe(false)
   })
 
   it.each([

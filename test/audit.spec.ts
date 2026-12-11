@@ -37,6 +37,11 @@ describe('isUnmarkedHostVersion', () => {
     }
   })
 
+  // The 0.2.2-rc line is in this set only for the fallback path: those
+  // builds DO expose appendPluginRecord, so auditMayAppend() resolves the
+  // writer first and never reaches the version classifier. The 0.2.3-alpha
+  // line removed that export again (verified against the published
+  // tarballs), so for it this classification IS the gate.
   // Regression pin for the 2026-10-04 0.2.1-alpha.1 migration: the published
   // `dsh-session@0.2.1-alpha.1` builds the append envelope as
   // `{ type, seq, time, data }` + surface metadata only, exactly like the 0.1.x
@@ -46,7 +51,7 @@ describe('isUnmarkedHostVersion', () => {
   // in-memory mirror and leaving the per-turn budgets under-counted, which
   // turned two answerer specs red.
   it('flags every published 0.2.x prerelease line', () => {
-    for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.1-alpha.1', '0.2.1-rc.1']) {
+    for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.1-alpha.1', '0.2.1-rc.1', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.3-alpha.4']) {
       expect(isUnmarkedHostVersion(version), `${version} must classify as unmarked`).toBe(true)
     }
   })

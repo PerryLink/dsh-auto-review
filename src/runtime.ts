@@ -22,7 +22,7 @@ import type { PostToolDecision, ToolExecution, ToolExecutionResult } from '@deep
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { UserMessage } from '@deepseek-ai/dsh-llm/message'
 import type { CallId } from './call-id.ts'
-import { isMarkedAuditEvent, isUnmarkedHostVersion, peerSessionVersion, type AuditSupport } from './audit.ts'
+import { auditRecordEventType, isMarkedAuditEvent, isUnmarkedHostVersion, loadAppendPluginRecord, peerSessionVersion, type AuditSupport } from './audit.ts'
 import { fingerprint, VerdictCache } from './cache.ts'
 import { hasAiPolicy, resolveConfig, riskExceeds } from './config.ts'
 import type { Config, ResolvedConfig, ToolReviewPolicy } from './config.ts'
@@ -52,11 +52,6 @@ import {
   reviewStats,
   type AutoReviewFallback,
   type AutoReviewVerdictId,
-  type CircuitAppend,
-  type OverrideAppend,
-  type RejectionAppend,
-  type StateAppend,
-  type VerdictAppend,
   type ReviewerPath,
 } from './events.ts'
 import { isReviewFailure, newCircuitId, newRejectionId, newVerdictId, presetCapableProvider, runReview, sanitizedArgumentsText, truncate } from './review.ts'
@@ -318,6 +313,12 @@ export class AutoReviewRuntime {
   private auditMayAppend(): boolean {
     if (this.config.allowUnmarkedAudit) return true
     if (this.auditSupport === 'unsupported') return false
+    if (loadAppendPluginRecord() !== null) {
+      // 0.2.2-rc.4+ stamps `ignorable` inside `appendPluginRecord`, so the audit
+      // rides the plugin-record namespace instead of the append options bag.
+      this.auditSupport = 'supported'
+      return true
+    }
     if (this.auditSupport === 'unknown') {
       const version = peerSessionVersion()
       if (version === null || isUnmarkedHostVersion(version)) {
@@ -329,15 +330,63 @@ export class AutoReviewRuntime {
     return true // a recognized marker-aware future line: append once and probe the envelope
   }
 
-  /** After the first append on an unversioned host, probe the returned envelope for the ignorable marker. */
-  private probeAuditResult(result: unknown): void {
-    if (this.auditSupport !== 'unknown' || this.config.allowUnmarkedAudit) return
-    if (isMarkedAuditEvent(result)) {
-      this.auditSupport = 'supported'
-    } else {
+  /**
+   * Append one audit record to the session log through whichever marked-write
+   * path this host offers: `appendPluginRecord` where it exists (the record
+   * lands as `plugin:dsh-auto-review/<kind>`, marked `ignorable` by the host
+   * itself), otherwise the legacy `append('autoReview/<kind>', …, { ignorable:
+   * true })` a marker-aware line would honor.
+   * @param session - the session the record belongs to.
+   * @param kind - the audit kind (`verdict`, `rejection`, `circuit`, `state`, `override`).
+   * @param data - the record payload.
+   * @returns the event to hand to {@link AutoReviewRuntime.probeAuditResult},
+   *   or undefined when the host refused the write.
+   */
+  private appendAuditRecord(session: Session, kind: string, data: unknown): unknown {
+    const append = loadAppendPluginRecord()
+    if (append === null) {
+      return (session.append as unknown as (type: string, data: unknown, options: { ignorable: boolean }) => unknown)(
+        `autoReview/${kind}`,
+        data,
+        { ignorable: true },
+      )
+    }
+    const type = auditRecordEventType(kind)
+    try {
+      append(session, type, data)
+      // The host stamped the envelope; mirror its shape so the probe sees the marker.
+      return { type, ignorable: true }
+    } catch (error) {
+      // A refused plugin record means this host cannot carry durable audit:
+      // latch unsupported so later records take the in-memory mirror and the
+      // feedback texts switch to their marker-free forms, instead of losing
+      // this record silently while the caller keeps the marked variant.
+      this.auditSupport = 'unsupported'
+      this.ctx.logger.warn(`auto-review: the host refused the ${type} audit record, so session-log audit is disabled and the in-memory mirror takes over (${String(error)})`)
+      return undefined
+    }
+  }
+
+  /**
+   * After the first append on an unversioned host, probe the returned
+   * envelope for the ignorable marker.
+   * @param result - the event returned by the audit write.
+   * @returns true when the durable record landed (or the unmarked opt-in is
+   *   on), false when this write proved the host drops the marker and the
+   *   caller must mirror this record in memory instead.
+   */
+  private probeAuditResult(result: unknown): boolean {
+    if (this.config.allowUnmarkedAudit) return true
+    if (this.auditSupport === 'unknown') {
+      if (isMarkedAuditEvent(result)) {
+        this.auditSupport = 'supported'
+        return true
+      }
       this.auditSupport = 'unsupported'
       this.warnUnmarkedAuditHost()
+      return false
     }
+    return this.auditSupport === 'supported'
   }
 
   /** One-time warning that session-log audit was disabled to keep session logs loadable. */
@@ -703,18 +752,19 @@ export class AutoReviewRuntime {
     const approvalId = correlateApprovalId(sessionEvents(request.agent.session), request.toolName, request.callId)
     const session = request.agent.session
     const memory = this.memoryFor(session)
-    const auditOk = this.auditMayAppend()
+    let auditOk = this.auditMayAppend()
     if (auditOk) {
-      const result = (session.append as unknown as RejectionAppend)('autoReview/rejection', {
+      const result = this.appendAuditRecord(session, 'rejection', {
         rejectionId,
         ...approvalId !== undefined ? { approvalId } : {},
         toolName: request.toolName,
         ...request.callId !== undefined ? { callId: request.callId } : {},
         reason,
         outcome: 'rejected',
-      }, { ignorable: true })
-      this.probeAuditResult(result)
-    } else {
+      })
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
       // Mirror of the event-mode semantics: a hard-disable rejection counts
       // toward the rejections stat but never toward the verdict breaker.
       memory.rejections += 1
@@ -830,9 +880,9 @@ export class AutoReviewRuntime {
         receipt.delegationReason = 'risk-policy'
       }
     }
-    const auditOk = this.auditMayAppend()
+    let auditOk = this.auditMayAppend()
     if (auditOk) {
-      const result = (request.agent.session.append as unknown as VerdictAppend)('autoReview/verdict', {
+      const result = this.appendAuditRecord(request.agent.session, 'verdict', {
         reviewId,
         approvalId,
         toolName: request.toolName,
@@ -848,9 +898,10 @@ export class AutoReviewRuntime {
         ...overridden ? { escalation: 'risk-policy' } : {},
         ...outcome !== undefined ? { outcome } : {},
         ...cached ? { cached: true } : {},
-      }, { ignorable: true })
-      this.probeAuditResult(result)
-    } else {
+      })
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
       this.recordVerdictMemory(this.memoryFor(request.agent.session), {
         id: String(reviewId),
         toolName: request.toolName,
@@ -929,14 +980,14 @@ export class AutoReviewRuntime {
       receipt.fallback = failure.fallback
     }
     const session = request.agent.session
-    const auditOk = this.auditMayAppend()
+    let auditOk = this.auditMayAppend()
     if (approvalId !== undefined) {
       const reviewId = newVerdictId()
       if (receipt !== undefined) {
         receipt.reviewId = String(reviewId)
       }
       if (auditOk) {
-        const result = (session.append as unknown as VerdictAppend)('autoReview/verdict', {
+        const result = this.appendAuditRecord(session, 'verdict', {
           reviewId,
           approvalId,
           toolName: request.toolName,
@@ -949,9 +1000,10 @@ export class AutoReviewRuntime {
           fallback: failure.fallback,
           error: failure.error,
           ...outcome !== undefined ? { outcome } : {},
-        }, { ignorable: true })
-        this.probeAuditResult(result)
-      } else {
+        })
+        auditOk = this.probeAuditResult(result)
+      }
+      if (!auditOk) {
         const fallbackMemory = this.memoryFor(session)
         fallbackMemory.failures += 1
         if (fallbackMemory.tally !== undefined) fallbackMemory.tally.fallbacks += 1
@@ -1018,7 +1070,7 @@ export class AutoReviewRuntime {
   private checkCircuit(request: ApprovalRequest): boolean {
     const session = request.agent.session
     const memory = this.memoryFor(session)
-    const auditOk = this.auditMayAppend()
+    let auditOk = this.auditMayAppend()
     if ((auditOk ? circuitInOpenTurn(sessionEvents(session)) : memory.circuit) !== undefined) {
       return false
     }
@@ -1037,14 +1089,15 @@ export class AutoReviewRuntime {
     }
     const circuitId = newCircuitId()
     if (auditOk) {
-      const result = (session.append as unknown as CircuitAppend)('autoReview/circuit', {
+      const result = this.appendAuditRecord(session, 'circuit', {
         circuitId,
         action,
         trip,
         toolName: request.toolName,
-      }, { ignorable: true })
-      this.probeAuditResult(result)
-    } else {
+      })
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
       memory.circuit = { circuitId, action, trip, toolName: request.toolName }
     }
     this.ctx.logger.warn(`auto-review circuit breaker tripped (${trip.kind}: ${trip.count}) by ${request.toolName}; action=${action}`)
@@ -1254,10 +1307,12 @@ export class AutoReviewRuntime {
     if (current === enabled) {
       return { kind: 'success', text: t.already(input.toUpperCase()) }
     }
-    if (this.auditMayAppend()) {
-      const result = (session.append as unknown as StateAppend)('autoReview/state', { enabled }, { ignorable: true })
-      this.probeAuditResult(result)
-    } else {
+    let auditOk = this.auditMayAppend()
+    if (auditOk) {
+      const result = this.appendAuditRecord(session, 'state', { enabled })
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
       memory.enabledOverride = enabled
     }
     const notice = t.switchedNotice(enabled)
@@ -1297,7 +1352,7 @@ export class AutoReviewRuntime {
         text: t.approveInvalid(arg ?? ''),
       }
     }
-    const auditOk = this.auditMayAppend()
+    let auditOk = this.auditMayAppend()
     const denies = auditOk
       ? lastDeniedVerdicts(sessionEvents(session), index)
       : memory.denies.slice(0, index).map(denial => ({
@@ -1309,12 +1364,13 @@ export class AutoReviewRuntime {
       return { kind: 'error', text: t.approveNone(index, denies.length) }
     }
     if (auditOk) {
-      const result = (session.append as unknown as OverrideAppend)('autoReview/override', {
+      const result = this.appendAuditRecord(session, 'override', {
         reviewId: target.reviewId,
         toolName: target.toolName,
-      }, { ignorable: true })
-      this.probeAuditResult(result)
-    } else {
+      })
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
       memory.overrides.push({ reviewId: String(target.reviewId), toolName: target.toolName, at: Date.now() })
       if (memory.overrides.length > MEMORY_OVERRIDES_CAP) memory.overrides.splice(0, memory.overrides.length - MEMORY_OVERRIDES_CAP)
     }

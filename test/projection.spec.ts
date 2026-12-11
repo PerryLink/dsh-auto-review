@@ -148,6 +148,73 @@ describe('autoReview projection fold', () => {
     expect(AUTO_REVIEW_PROJECTION_SCHEMA.safeParse(viewAutoReview(initAutoReviewProjection(false, 's1'))).success).toBe(true)
   })
 
+  it('folds mixed-spelling audit records identically (autoReview/* + plugin:*)', () => {
+    // A log written across the writer switch carries both spellings: the
+    // older autoReview/* events from Session.append and the newer
+    // plugin:dsh-auto-review/* records from appendPluginRecord. The fold
+    // normalizes the prefix before dispatch, so the two spellings of the
+    // same kind must land on the same counters.
+    let state = initAutoReviewProjection(true, 's1')
+    state = applyAutoReview(state, rawEvent('turn/start', { turn: 1 }))
+    state = applyAutoReview(state, rawEvent('autoReview/verdict', {
+      reviewId: 'legacy-1', approvalId: 'a1', toolName: 'bash', provider: 'fork',
+      durationMs: 10, decision: 'allow', reason: 'ok', outcome: 'allowed-once',
+    }, 1))
+    state = applyAutoReview(state, rawEvent('plugin:dsh-auto-review/verdict', {
+      reviewId: 'plugin-1', approvalId: 'a2', toolName: 'write', provider: 'fork',
+      durationMs: 30, decision: 'deny', reason: 'no', outcome: 'rejected',
+    }, 2))
+    state = applyAutoReview(state, rawEvent('plugin:dsh-auto-review/state', { enabled: false }))
+    state = applyAutoReview(state, rawEvent('plugin:dsh-auto-review/circuit', {
+      circuitId: 'c1', action: 'delegate', trip: { kind: 'consecutive', count: 3 }, toolName: 'write',
+    }))
+    state = applyAutoReview(state, rawEvent('plugin:dsh-auto-review/rejection', {
+      rejectionId: 'n1', approvalId: 'a3', toolName: 'bash', reason: 'risk rule /x/ (reason)', outcome: 'rejected',
+    }))
+    const value = viewAutoReview(state)
+    expect(value).toMatchObject({
+      enabled: false,
+      verdictsUsed: 2,
+      allows: 1,
+      denies: 1,
+      neverRejects: 1,
+      avgDurationMs: 20,
+    })
+    expect(value.recent.map(row => row.reviewId)).toEqual(['plugin-1', 'legacy-1'])
+    expect(AUTO_REVIEW_PROJECTION_SCHEMA.safeParse(value).success).toBe(true)
+  })
+
+  it('restores a persisted fold state and resumes folding from it (restore/replay)', () => {
+    // The host persists the fold state beside the log and re-seeds the next
+    // fold from it after a restart: state -> JSON round-trip through the
+    // strict schema -> continue folding -> must equal folding the whole log
+    // from init in one pass. This is the restart path a mixed-spelling log
+    // takes when the process comes back.
+    const log: Array<[string, unknown, number]> = [
+      ['turn/start', { turn: 1 }, 0],
+      ['autoReview/verdict', {
+        reviewId: 'r1', approvalId: 'a1', toolName: 'bash', provider: 'fork',
+        durationMs: 10, decision: 'allow', reason: 'ok', outcome: 'allowed-once',
+      }, 1],
+      ['plugin:dsh-auto-review/verdict', {
+        reviewId: 'r2', approvalId: 'a2', toolName: 'write', provider: 'fork',
+        durationMs: 30, decision: 'deny', reason: 'no', outcome: 'rejected',
+      }, 2],
+      ['autoReview/circuit', {
+        circuitId: 'c1', action: 'reject', trip: { kind: 'window', count: 4 }, toolName: 'bash',
+      }, 3],
+    ]
+    let whole = initAutoReviewProjection(true, 's1')
+    for (const [type, data, time] of log) whole = applyAutoReview(whole, rawEvent(type, data, time))
+    let split = initAutoReviewProjection(true, 's1')
+    for (const [type, data, time] of log.slice(0, 2)) split = applyAutoReview(split, rawEvent(type, data, time))
+    const restored = AUTO_REVIEW_STATE_SCHEMA.parse(JSON.parse(JSON.stringify(split))) as ReturnType<typeof initAutoReviewProjection>
+    let resumed = restored
+    for (const [type, data, time] of log.slice(2)) resumed = applyAutoReview(resumed, rawEvent(type, data, time))
+    expect(viewAutoReview(resumed)).toEqual(viewAutoReview(whole))
+    expect(AUTO_REVIEW_PROJECTION_SCHEMA.safeParse(viewAutoReview(resumed)).success).toBe(true)
+  })
+
   it('serves the runtime live view when one is supplied', () => {
     // The desktop port substitutes the wire `view` so the panel can read the
     // in-memory mirror on hosts that cannot accept `autoReview/*` audit events.
