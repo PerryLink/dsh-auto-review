@@ -11,7 +11,7 @@
 
 Aprobación con IA de segundo modelo para DeepSeek Harness: cuando una acción cruza el límite del sandbox, un subagente revisor de solo lectura lee la evidencia y devuelve un veredicto con su razón, con cierre en fallo por defecto. En DSH 0.2.1+ el plugin registra de fábrica un Agent Preset de solo lectura; si el host no puede registrar presets, la revisión degrada a una llamada sin herramientas y lo indica en `/auto-review status` (`degraded: true`).
 
-Última verificación: DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
+Última verificación: DeepSeek Harness `dsh-v0.3.0-alpha.1` (2026-12-12).
 
 [Instalar](#instalación-en-tres-pasos) · [Configuración](#configuración) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 

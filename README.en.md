@@ -7,13 +7,13 @@
 
 # dsh-auto-review
 
-Current version `0.15.6`.
+Current version `0.15.7`.
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
 Second-model AI approval for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent reads the evidence and returns a verdict with a reason, fail-closed by default. On DSH 0.2.1+ the plugin registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and say so in `/auto-review status` (`degraded: true`).
 
-Last verified on DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
+Last verified on DeepSeek Harness `dsh-v0.3.0-alpha.1` (2026-12-12).
 
 [Install](#three-step-setup) · [Configuration](#configuration) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 

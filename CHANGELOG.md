@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.15.7] - 2026-12-12
+
+- Compatibility: verify against DeepSeek Harness 0.3.0-alpha.1 and refresh the five-language README verification stamps; declared ranges are aligned to 0.3.0-alpha.1 (engines.dsh/peers only gain >=0.3.0-0 <0.4.0-0 where the previous range did not already admit it).
+
 ### Fixed
 
 - **The review trigger was invisible on the dark theme (issue #92).** The header button took its foreground from `--ar-fg`, which resolves `var(--dsw-color-text, #1f2328)` — but the harness has no `--dsw-color-text` token, so on the dark theme the label rendered `#1f2328` (near-black) on the header's light-on-dark text. The `[data-dsh-auto-review]` container was itself setting that colour, so fixing only the button would not have helped. The container and button now use `color: inherit` (the host header's own colour), the border and hover tint are derived from `currentColor` (`color-mix(in srgb, currentColor 30%/12%, transparent)`) with the previous `rgba(128, 128, 128, …)` declarations kept as fallbacks for hosts without `color-mix`, and the portalled panel keeps explicit `--ar-bg: #ffffff` / `--ar-fg: #1f2328` fallbacks so it stays readable over either theme. The stylesheet no longer references the phantom `--dsw-color-*` tokens; a regression test parses the exported `PANEL_CSS` string and asserts these rules.
