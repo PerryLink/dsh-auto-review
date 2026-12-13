@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Docs: refresh the five-language compatibility table's verified-host row to `dsh-v0.3.0-rc.1` (2026-12-12) and align the `engines.dsh` text with `package.json`. No code/API change.
+
 ## [0.15.12] - 2026-12-13
 
 ### Added
