@@ -20,7 +20,7 @@ const currentVersion = (file) => {
   return { found: true, version: m ? m[1] : null }
 }
 
-for (const file of ['README.md', 'README.en.md']) {
+for (const file of ['README.md', 'README-en.md']) {
   const read = currentVersion(file)
   if (!read.found) {
     warnings.push(`${file}: not found, skipped`)
