@@ -1,13 +1,12 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-zh-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-zh-light.webp" width="100%" alt="dsh-auto-review 裁决夹：approval/request 认领 ai 策略请求，只读审查室（agent 子代理 / 本地 Phocinae）读取脱敏证据，返回 {decision, reason, riskLevel}；deny 的理由经 callId 回注被拒工具结果，fallback 走 rejected / delegate / allow-once">
-</picture>
+<a href="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png"><img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png" width="100%" alt="dsh-auto-review 真实截图：DSH Web GUI 会话头部 AI Review 动作打开的审查面板——State ON、本回合 AI 裁决/失败/缓存命中、累计统计与最近裁决空状态；上方完成一次真实回合，下方是 /auto-review status 命令输出"></a>
+
+*真实截图（2026-12-13，DSH Web GUI 1440×900）：会话头部 AI Review 面板由真实运行的 dsh-auto-review 渲染；此前的双主题示意 hero 仍保留在 `docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp`。*
 
 # dsh-auto-review
 
-当前版本 `0.15.10`。
+当前版本 `0.15.11`。
 
 **让第二个模型在审批链上替你裁决——人类零点击，危险操作零漏网。**
 
@@ -609,7 +608,7 @@ pnpm pack                   # 发布产物
 
 仓库布局：`src/index.ts`（插件契约）· `src/config.ts`（Schemastery schema + 解析）· `src/runtime.ts`（answerer、命令、拒绝理由注入）· `src/review.ts`（审查编排、提示、净化）· `src/phocinae.ts`（可选的本地决策模型审查器）· `src/events.ts`（会话事件词汇 + 折叠）· `src/audit.ts`（宿主 `ignorable` 标记能力探测）· `src/projection.ts` + `src/projection-types.ts`（`autoReview` 会话投影）· `src/invariant.ts`（invariant 配套）· `src/eval/`（dsh-eval 引擎）· `eval/`（随附评估组合）· `bin/dsh-eval.mjs`（CLI 启动器）· `src/client/`（浏览器侧）· `test/` · `fixtures/`。
 
-基准复现：`node bench/phocinae-bench.mjs`（版本化命令集 [`bench/phocinae-commands.json`](bench/phocinae-commands.json)），结果见「实测数据」。配图由 [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) 程序化生成（Python + Pillow），可重复执行。
+基准复现：`node bench/phocinae-bench.mjs`（版本化命令集 [`bench/phocinae-commands.json`](bench/phocinae-commands.json)），结果见「实测数据」。配图由 [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) 程序化生成（Python + Pillow），可重复执行。README 的 hero 现为真实截图 [`docs/assets/dsh-auto-review-hero-real.png`](docs/assets/dsh-auto-review-hero-real.png)（2026-12-13，DSH Web GUI 0.3.0-rc.1，1440×900）；早期双主题 hero webp 与示意动图保留为 illustrative mockup。
 
 Topics：`deepseek-harness`、`dsh`、`dsh-plugin`、`cordis`、`approval`、`auto-review`、`second-model`、`ai-safety`、`sandbox`、`subagent`
 

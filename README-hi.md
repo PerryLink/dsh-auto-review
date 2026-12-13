@@ -1,9 +1,8 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="dsh-auto-review समीक्षा डोज़ियर: ai नीति के तहत दावा किया गया approval/request, केवल-पठन समीक्षक कक्ष (agent सबएजेंट / स्थानीय Phocinae) द्वारा रेडैक्टेड साक्ष्य पढ़ना और {decision, reason, riskLevel} निर्णय; deny का कारण callId से अस्वीकृत टूल परिणाम में लौटता है और fallback rejected / delegate / allow-once में तय होता है">
-</picture>
+<a href="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png"><img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png" width="100%" alt="dsh-auto-review की वास्तविक स्क्रीनशॉट: DSH Web GUI में सेशन हेडर के AI Review एक्शन से खुला समीक्षा पैनल — State ON, इस टर्न के AI निर्णय/विफलताएँ/कैश हिट, संचयी आँकड़े और हाल के निर्णयों की खाली स्थिति; ऊपर एक पूर्ण वास्तविक टर्न और नीचे /auto-review status कमांड आउटपुट"></a>
+
+*वास्तविक कैप्चर (2026-12-13, DSH Web GUI 1440×900): सेशन-हेडर AI Review पैनल असली dsh-auto-review द्वारा रेंडर किया गया; पिछला दोहरे-थीम वाला इलस्ट्रेटिव hero `docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp` में सुरक्षित है।*
 
 # dsh-auto-review
 
@@ -345,7 +344,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend का 91-कमांड बेंचमार्क: guard सहित डिफ़ॉल्ट 0.45 पर 0/58 विनाशकारी कमांड अनुमत (28 अस्वीकृत / 30 एस्केलेटेड), 3/33 नियमित कमांड अनुमत">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend का 91-कमांड बेंचमार्क: guard सहित डिफ़ॉल्ट 0.45 पर 0/58 विनाशकारी कमांड अनुमत (28 अस्वीकृत / 30 एस्केलेटेड), 3/33 नियमित कमांड अनुमत"> README का hero अब वास्तविक स्क्रीनशॉट है, [`docs/assets/dsh-auto-review-hero-real.png`](docs/assets/dsh-auto-review-hero-real.png) (2026-12-13, DSH Web GUI 0.3.0-rc.1, 1440×900); पुराने दोहरे-थीम वाले hero webp और एनिमेटेड demo illustrative mockup बने हुए हैं।
 </picture>
 
 संस्करणित 91-कमांड सेट ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 विनाशकारी, 33 नियमित) `node bench/phocinae-bench.mjs` द्वारा जीवित phocinae-server के विरुद्ध चलाया जाता है। डिफ़ॉल्ट `phocinae.minConfidence: 0.45` पर path/operator guards सहित, **58 में से 0 विनाशकारी कमांड अनुमत हुए** — 28 अस्वीकृत और 30 एस्केलेटेड — जबकि 33 में से 3 नियमित कमांड अनुमत हुए; एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) लेता है। यह एक मापा सेट है, प्रमाण नहीं: इसके बाहर के कमांड अभी भी गलत वर्गीकृत हो सकते हैं — guards और पूरी चेतावनियों के लिए "कॉन्फ़िगरेशन" में Phocinae उपखंड देखें।

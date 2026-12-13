@@ -1,16 +1,23 @@
 [
   {
-    "path": "docs/assets/dsh-auto-review-hero.png",
+    "path": "docs/assets/dsh-auto-review-hero-real.png",
     "kind": "hero",
-    "alt": "dsh-auto-review terminal output",
-    "caption": "Illustrative mockup: rendered from dsh-auto-review test run; 280 tests passed.",
+    "alt": "Real screenshot: DSH Web GUI session header AI Review action with its open review panel",
+    "caption": "Real capture (2026-12-13, DeepSeek Harness 0.3.0-rc.1, 1440x900): the session-header AI Review panel rendered by the running plugin, above a completed real turn and a real /auto-review status command result.",
+    "real": true
+  },
+  {
+    "path": "docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp",
+    "kind": "hero (retained earlier asset)",
+    "alt": "dsh-auto-review illustrative dual-theme hero",
+    "caption": "Illustrative mockup: rendered by scripts/gen-readme-assets.py, retained after the real capture became the README hero.",
     "illustrative": true
   },
   {
     "path": "docs/assets/dsh-auto-review-demo.gif",
     "kind": "demo",
     "alt": "Animated dsh-auto-review terminal session",
-    "caption": "Illustrative mockup: The same run, assembled line by line.",
+    "caption": "Illustrative mockup: the same test run, assembled line by line.",
     "illustrative": true
   }
 ]

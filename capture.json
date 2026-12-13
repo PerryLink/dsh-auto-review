@@ -1,18 +1,117 @@
 {
-  "schema": "dsh-capture/v1",
+  "schema": "dsh-capture/v2",
   "repository": "dsh-auto-review",
-  "storyboard": [
-    "$ pnpm test"
-  ],
-  "commands": [
-    "pnpm test"
-  ],
-  "renderer": "plugins/_archive/growth/2026-10-17/asset-tools/render.mjs",
-  "size": {
-    "hero": "1280x720",
-    "gif": "960x540",
-    "gifSeconds": 4
+  "real": true,
+  "capturedAt": "2026-12-13T17:51:00+08:00",
+  "dsh": {
+    "version": "0.3.0-rc.1",
+    "commit": "bb6cdc3826",
+    "build": "DSH Local Build 0.3.0-rc.1-bb6cdc3-dirty"
   },
-  "illustrative": true,
-  "illustrativeNote": "Images are illustrative mockups rendered from real command output, not screenshots."
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 1
+  },
+  "browser": "Playwright 1.61.1 Chromium (headless, --no-sandbox; private browser path)",
+  "environment": {
+    "dshHome": "isolated mkdtemp DSH_HOME under /tmp/asset2-home-ar2-*",
+    "profile": "web",
+    "plugin": "dsh-auto-review@0.15.10 installed from the local repository checkout (pnpm link)",
+    "modelRoute": "The capture profile points DEEPSEEK_BASE_URL at a local keyless Anthropic-Messages stand-in (http://127.0.0.1:3199/anthropic) so the Session can complete one turn without a provider key; the assistant text in the transcript is that stand-in's fixed reply, and the model chip reads DeepSeek-V4.1-Flash. This is capture scaffolding, not plugin behavior.",
+    "sessionTitle": "session-title-llm disabled in the capture profile so the Session title stays the first user prompt"
+  },
+  "commands": [
+    "DSH_HOME=<tmp> dsh plugin --profile web add /mnt/d/Projects/dsh/plugins/dsh-auto-review",
+    "DEEPSEEK_API_KEY=<local placeholder> DEEPSEEK_BASE_URL=http://127.0.0.1:3199/anthropic DSH_HOME=<tmp> dsh web --no-open --port 3134",
+    "node capture-ar-final.mjs  # Playwright: new session -> one completed turn -> /auto-review status -> open the header AI Review panel -> toggle Disable"
+  ],
+  "storyboard": [
+    "Open the token-authenticated DSH Web GUI (token URL redacted from every artifact)",
+    "Dismiss the Preview Notice ('Continue') and the Get started dialog",
+    "Create a Session in the /tmp/asset2-work workspace and let one turn complete",
+    "Run the real /auto-review status command in the Session composer",
+    "Click the 'AI Review' action in the conversation session header (slot conversation.session.header.actions)",
+    "Screenshot the open portalled panel at 1440x900, then click 'Disable' to exercise the real /auto-review off command"
+  ],
+  "selectors": {
+    "headerActionSlot": "[data-slot='conversation.session.header.actions']",
+    "reviewRoot": "[data-slot='conversation.session.header.actions'] [data-dsh-auto-review]",
+    "actionButton": "[data-dsh-auto-review-button]",
+    "panel": "[data-dsh-auto-review-panel]",
+    "title": "[data-dsh-auto-review-title]",
+    "rows": "[data-dsh-auto-review-row]",
+    "switch": "[data-dsh-auto-review-switch]",
+    "styleElement": "style#dsh-auto-review-panel-styles",
+    "composer": "[contenteditable='true'], textarea"
+  },
+  "assertions": [
+    {
+      "selector": "[data-slot='conversation.session.header.actions'] [data-dsh-auto-review-button]",
+      "assert": "exactly one header action, button text 'AI Review'"
+    },
+    {
+      "selector": "style#dsh-auto-review-panel-styles",
+      "assert": "client stylesheet installed by the plugin's browser half"
+    },
+    {
+      "selector": "[data-dsh-auto-review-panel]",
+      "assert": "portalled panel opens after the click (count 1)"
+    },
+    {
+      "selector": "[data-dsh-auto-review-title]",
+      "assert": "title 'AI Auto-Review'"
+    },
+    {
+      "selector": "[data-dsh-auto-review-row]",
+      "assert": "State -> ON; AI verdicts this turn -> 0; Failures this turn -> 0; Cache hits -> 0; All-time -> '0 allows · 0 denies · 0 fallbacks · 0 never rejects · avg 0 ms'"
+    },
+    {
+      "selector": "[data-dsh-auto-review-muted]",
+      "assert": "'No AI review verdicts in this session yet.' (honest empty state)"
+    },
+    {
+      "selector": "transcript",
+      "assert": "a real turn completed ('Completed in 1s') and the real /auto-review status output is present ('Auto-review is ON for this session. Reviewer: generative reviewer. Reviewer path: activation (read-only preset \"auto-review-reader\"); degraded: false. ...')"
+    },
+    {
+      "selector": "[data-dsh-auto-review-switch]",
+      "assert": "clicking 'Disable' runs the real /auto-review off command through the commands remote: panel State -> OFF and notice 'Switched: Auto-review OFF for this session.'"
+    }
+  ],
+  "blockedSurfaces": [
+    {
+      "surface": "real AI-review verdict rows (allow/deny/escalation) and the circuit breaker",
+      "reachable": false,
+      "reason": "The reviewer runs only inside the host approval/answerer chain. Producing an approval request in this keyless capture profile would require a tool-calling model plus an approval answerer; the capture uses a text-only local stand-in, so no approval request is raised and the panel correctly renders its empty state. No verdict was fabricated.",
+      "howToCapture": "Repeat on a profile with a real tool-calling model and an approval-eligible tool (e.g. bash under an ask policy); allow one review to run, then reopen this panel."
+    }
+  ],
+  "assets": [
+    {
+      "path": "docs/assets/dsh-auto-review-hero-real.png",
+      "kind": "hero",
+      "real": true,
+      "bytes": 95704,
+      "alt": "Real screenshot: DSH Web GUI session header AI Review action with its open review panel (state ON, this-turn verdicts/failures/cache hits, all-time stats, empty recent verdicts)"
+    },
+    {
+      "path": "docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp",
+      "kind": "hero (retained earlier asset)",
+      "illustrative": true
+    },
+    {
+      "path": "docs/assets/dsh-auto-review-demo.gif",
+      "kind": "demo (retained earlier asset)",
+      "illustrative": true
+    },
+    {
+      "path": "docs/assets/dsh-auto-review-evidence-{zh,en}-{light,dark}.webp",
+      "kind": "benchmark evidence",
+      "illustrative": true
+    }
+  ],
+  "illustrative": false,
+  "illustrativeNote": "The hero PNG is a real screenshot of the running DSH Web GUI. Only the retained earlier hero webp files, the animated demo and the benchmark evidence panels are illustrative.",
+  "renderer": "plugins/_archive/growth/2026-10-17/asset-tools/render.mjs (earlier illustrative assets only; the real hero is captured with Playwright)"
 }

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.15.11] - 2026-12-13
+
+### Changed
+
+- **The README hero is now a real DSH Web UI screenshot.** `docs/assets/dsh-auto-review-hero-real.png` (1440x900) captures the real session-header `AI Review` action and its open panel on DeepSeek Harness 0.3.0-rc.1: state `ON`, this-turn verdicts/failures/cache hits, the all-time stats line and the empty recent-verdicts state, above a completed real turn and a real `/auto-review status` command result. All five READMEs show that capture as the hero; the earlier dual-theme hero webp files and the animated demo are retained and still labelled illustrative. `capture.json`/`screenshots.json` record the real capture (environment, commands, selectors, assertions) and `blockedSurfaces`: no real verdict rows were produced because the reviewer only runs on a live approval request, and none was raised in the keyless capture profile. No code/API change.
+
+
 ## [0.15.10] - 2026-12-13
 
 ### Changed

@@ -1,9 +1,8 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-en-light.webp" width="100%" alt="Expediente de revisión de dsh-auto-review: una approval/request reclamada con política ai, la sala de revisión de solo lectura (subagente agent / Phocinae local) leyendo evidencia redactada y el veredicto {decision, reason, riskLevel}; la razón de un deny vuelve al resultado de la herramienta denegada por callId y el fallback se resuelve en rejected / delegate / allow-once">
-</picture>
+<a href="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png"><img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png" width="100%" alt="Captura real de dsh-auto-review: el panel de revisión abierto desde la acción AI Review del encabezado de sesión en DSH Web GUI — estado ON, veredictos/fallos/aciertos de caché del turno, estadísticas acumuladas y el estado vacío de veredictos recientes; arriba un turno real completado y abajo la salida del comando /auto-review status"></a>
+
+*Captura real (2026-12-13, DSH Web GUI 1440×900): el panel AI Review del encabezado de sesión renderizado por el dsh-auto-review real; el hero ilustrativo de doble tema anterior se conserva en `docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp`.*
 
 # dsh-auto-review
 
@@ -599,7 +598,7 @@ pnpm pack                   # el tarball publicado
 
 Estructura del repositorio: `src/index.ts` (contrato del plugin) · `src/config.ts` (esquema Schemastery + resolución) · `src/runtime.ts` (answerer, comando, inyección de razón de denegación) · `src/review.ts` (orquestación del revisor, prompt, saneamiento) · `src/phocinae.ts` (el revisor local opcional con modelo de decisión) · `src/events.ts` (vocabulario de eventos de sesión + pliegues) · `src/audit.ts` (detección de la capacidad del marcador `ignorable` del host) · `src/projection.ts` + `src/projection-types.ts` (la proyección de sesión `autoReview`) · `src/invariant.ts` (compañero invariant) · `src/eval/` (el motor dsh-eval) · `eval/` (composición de evaluación incluida) · `bin/dsh-eval.mjs` (lanzador CLI) · `src/client/` (mitad del navegador) · `test/` · `fixtures/`.
 
-Benchmark: `node bench/phocinae-bench.mjs` (conjunto versionado [`bench/phocinae-commands.json`](bench/phocinae-commands.json)), resultados en «Datos medidos». Las imágenes del README se generan programáticamente con [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) (Python + Pillow) y se pueden reejecutar sin riesgo.
+Benchmark: `node bench/phocinae-bench.mjs` (conjunto versionado [`bench/phocinae-commands.json`](bench/phocinae-commands.json)), resultados en «Datos medidos». Las imágenes del README se generan programáticamente con [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) (Python + Pillow) y se pueden reejecutar sin riesgo. El hero del README es ahora una captura real, [`docs/assets/dsh-auto-review-hero-real.png`](docs/assets/dsh-auto-review-hero-real.png) (2026-12-13, DSH Web GUI 0.3.0-rc.1, 1440×900); los antiguos hero webp de doble tema y el gif de demostración siguen siendo mockups ilustrativos.
 
 Topics: `deepseek-harness`, `dsh`, `dsh-plugin`, `cordis`, `approval`, `auto-review`, `second-model`, `ai-safety`, `sandbox`, `subagent`
 
