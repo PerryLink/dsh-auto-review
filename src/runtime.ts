@@ -2,9 +2,10 @@
  * Runtime of `dsh-auto-review`: the `approval/request` answerer (claim when
  * the session and tool policy say `ai`, otherwise strictly `next()`), the
  * reviewer verdict handling with fail-closed fallback, the risk-policy
- * escalation, the rejection circuit breaker, the deny-reason injection into
- * the denied tool result, and the `/auto-review` session command. Every
- * registration is an effect (ctx.on / commands.register).
+ * escalation, the deny-policy escalation to the human chain, the rejection
+ * circuit breaker, the deny-reason injection into the denied tool result, and
+ * the `/auto-review` session command. Every registration is an effect
+ * (ctx.on / commands.register).
  * @module dsh-auto-review/runtime
  */
 
@@ -78,7 +79,15 @@ export interface ReviewReceipt {
   reviewerSessionId?: string
   reviewerPath?: ReviewerPath
   durationMs?: number
-  delegationReason?: string
+  /**
+   * Why the verdict did not settle the request itself. `'risk-policy'`: the
+   * reviewer allowed but the risk policy delegated (or denied) the allow.
+   * `'deny-policy'`: the reviewer denied and `denyPolicy: 'ask'` delegated the
+   * request to the human answerer — `decision` still reads `'deny'`, while
+   * `outcome` is whatever the downstream chain settled (it can be
+   * `'allowed-once'`), and the audit record carries no `outcome`.
+   */
+  delegationReason?: 'risk-policy' | 'deny-policy'
   escalation?: 'risk-policy'
   circuit?: SessionEventMap['autoReview/circuit']
   circuitTriggered?: boolean
@@ -109,6 +118,14 @@ interface MemoryVerdict {
   readonly toolName: string
   /** Whether the verdict rejected (a deny, a risk-policy override, or a hard-disable). */
   readonly denial: boolean
+  /**
+   * Set when the deny verdict did NOT settle the request: `denyPolicy: 'ask'`
+   * delegated it to the human answerer. The review still consumes the AI
+   * verdict budget (it was a real review), but it is not a rejection of the
+   * request — the downstream answerer owns the outcome — so the in-memory
+   * deny tally and `/auto-review approve` feed must not count it.
+   */
+  readonly escalated?: true
 }
 
 /** One in-memory denial record for `/auto-review approve` (newest first). */
@@ -459,7 +476,14 @@ export class AutoReviewRuntime {
   private recordVerdictMemory(memory: SessionMemory, verdict: MemoryVerdict): void {
     memory.verdicts.unshift(verdict)
     if (memory.verdicts.length > this.config.circuitBreaker.windowSize) memory.verdicts.length = this.config.circuitBreaker.windowSize
-    if (verdict.denial) {
+    // An escalated deny (`denyPolicy: 'ask'`) was delegated to the human
+    // chain: it is a consumed review, not a rejection. Keep it out of the
+    // rejection counters and the approve feed — on an audit-disabled host
+    // this mirror is the only record, and a deny the human may override must
+    // not read as a rejection (the audit event carries the same shape: the
+    // verdict has no `outcome`).
+    const rejection = verdict.denial && verdict.escalated !== true
+    if (rejection) {
       memory.denies.unshift({ id: verdict.id, toolName: verdict.toolName })
       if (memory.denies.length > MEMORY_DENIES_CAP) memory.denies.length = MEMORY_DENIES_CAP
     }
@@ -467,11 +491,11 @@ export class AutoReviewRuntime {
     // tally, which is what the panel's cumulative rows read.
     const tally = memory.tally
     if (tally === undefined) return
-    if (verdict.denial) tally.denies += 1
-    else tally.allows += 1
+    if (rejection) tally.denies += 1
+    else if (!verdict.denial) tally.allows += 1
     tally.recent.unshift({ id: verdict.id, toolName: verdict.toolName, denial: verdict.denial })
     if (tally.recent.length > MEMORY_RECENT_CAP) tally.recent.length = MEMORY_RECENT_CAP
-    if (verdict.denial) {
+    if (rejection) {
       tally.recentDenies.unshift({ id: verdict.id, toolName: verdict.toolName })
       if (tally.recentDenies.length > MEMORY_DENIES_CAP) tally.recentDenies.length = MEMORY_DENIES_CAP
     }
@@ -515,6 +539,9 @@ export class AutoReviewRuntime {
     let allows = 0
     let denies = 0
     for (const verdict of memory.verdicts) {
+      // An escalated deny neither allowed nor rejected: the downstream
+      // answerer settled it, so it is not counted in either tally here.
+      if (verdict.escalated === true) continue
       if (verdict.denial) denies += 1
       else allows += 1
     }
@@ -804,10 +831,14 @@ export class AutoReviewRuntime {
   /**
    * Run the reviewer for one claimed request, register the child for
    * anti-recursion, apply the risk policy, record the verdict, trip the
-   * circuit breaker on denials, and settle the answerer chain.
+   * circuit breaker on denials, and settle the answerer chain. A deny verdict
+   * delegates to the human chain when `denyPolicy` is `'ask'`: the verdict is
+   * audited (without `outcome`), the receipt is marked
+   * `delegationReason: 'deny-policy'`, and no deny feedback/circuit trip is
+   * produced — the human decision governs.
    * @param request - the pending decision.
    * @param approvalId - the correlated `approval/asked` id.
-   * @param next - the downstream chain (used by risk-policy delegation).
+   * @param next - the downstream chain (used by risk-policy and deny-policy delegation).
    * @param override - a pending human one-shot override, when one applies.
    * @returns the closed approval outcome.
    */
@@ -852,9 +883,15 @@ export class AutoReviewRuntime {
     const overridden = resolution.decision === 'allow'
       && resolution.riskLevel !== undefined
       && riskExceeds(resolution.riskLevel, this.config.riskPolicy.maxAutoAllow)
+    // `denyPolicy: 'ask'` does not settle a deny verdict: the request
+    // continues down the answerer chain and the human decides. The verdict is
+    // still audited, but it records no `outcome` — the downstream answerer
+    // owns the decision, exactly like a `delegate` fallback.
+    const denyEscalates = resolution.decision === 'deny' && this.config.denyPolicy === 'ask'
     const outcome: ApprovalOutcome | undefined = overridden
       ? this.config.riskPolicy.onHighRisk === 'deny' ? 'rejected' : undefined
-      : resolution.decision === 'allow' ? 'allowed-once' : 'rejected'
+      : resolution.decision === 'allow' ? 'allowed-once'
+      : denyEscalates ? undefined : 'rejected'
     if (receipt !== undefined) {
       receipt.category = 'review'
       receipt.reviewId = String(reviewId)
@@ -877,7 +914,7 @@ export class AutoReviewRuntime {
       receipt.reviewerPath = reviewerPath
       receipt.durationMs = durationMs
       if (outcome === undefined) {
-        receipt.delegationReason = 'risk-policy'
+        receipt.delegationReason = denyEscalates ? 'deny-policy' : 'risk-policy'
       }
     }
     let auditOk = this.auditMayAppend()
@@ -906,8 +943,13 @@ export class AutoReviewRuntime {
         id: String(reviewId),
         toolName: request.toolName,
         denial: resolution.decision === 'deny' || (overridden && outcome === 'rejected'),
+        ...denyEscalates ? { escalated: true as const } : {},
       })
     }
+    // `denyPolicy: 'ask'` lands here too: the deny was audited above (without
+    // `outcome`), and the human chain now owns the decision. No deny-reason
+    // feedback is injected and no rejection count/circuit trip happens — the
+    // same shape as a `delegate` fallback.
     if (outcome === undefined) return next()
     if (resolution.decision === 'deny') {
       this.recordDenyReason(request.callId, request.toolName, reviewId, resolution.reason)

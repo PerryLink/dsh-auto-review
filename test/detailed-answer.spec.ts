@@ -149,6 +149,43 @@ describe('request-local structured receipts', () => {
     expect(answer.receipt.delegated === true).toBe(onHighRisk === 'delegate')
   })
 
+  it('marks an ask-mode deny as deny-policy escalation while the human chain settles it', async () => {
+    const harness = await mountHarness(
+      { ...ai, denyPolicy: 'ask', allowUnmarkedAudit: true },
+      () => ({ verdict: { decision: 'deny', reason: 'destructive and irreversible', riskLevel: 'high' } }),
+    )
+    const answer = await harness.ctx.autoReviewRuntime.answerDetailed(requestFor(harness, 'ask'), async () => 'allowed-once')
+    // Receipt semantics: `decision` is the reviewer's verdict ('deny'), while
+    // `outcome` is what the answerer chain settled (the human allowed). The
+    // only marker of the delegation is `delegationReason: 'deny-policy'`; it is
+    // NOT a risk-policy escalation and it tripped no circuit.
+    expect(answer).toMatchObject({
+      outcome: 'allowed-once',
+      receipt: {
+        category: 'review',
+        decision: 'deny',
+        reason: 'destructive and irreversible',
+        delegationReason: 'deny-policy',
+        delegated: true,
+        outcome: 'allowed-once',
+      },
+    })
+    expect(answer.receipt.escalation).toBeUndefined()
+    expect(answer.receipt.circuitTriggered).toBeUndefined()
+    expect(answer.receipt.circuit).toBeUndefined()
+    // The audit record keeps the deny but records no outcome (the downstream
+    // answerer owns the decision); the reviewer identity is still recorded.
+    const verdict = harness.session.snapshotEvents()
+      .find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
+    expect(verdict?.data).toMatchObject({
+      decision: 'deny',
+      reason: 'destructive and irreversible',
+      riskLevel: 'high',
+      provider: 'mock',
+    })
+    expect(verdict?.data).not.toHaveProperty('outcome')
+  })
+
   it.each(['review', 'failure'] as const)('records the independent %s budget', async kind => {
     const harness = await mountHarness({ ...ai, maxReviewsPerTurn: 1, maxFailuresPerTurn: 1 }, () => kind === 'review' ? { verdict: { decision: 'allow', reason: 'safe' } } : { stopReason: 'error' })
     await harness.ctx.autoReviewRuntime.answerDetailed(requestFor(harness), allow)

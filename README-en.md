@@ -6,7 +6,7 @@
 
 # dsh-auto-review
 
-Current version `0.15.11`.
+Current version `0.15.12`.
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
@@ -377,7 +377,7 @@ Most-used keys:
 | `reviewerTimeoutMs` | `60000` | Verdict deadline; on expiry the fallback policy applies |
 
 <details>
-<summary>Full configuration table (32 keys)</summary>
+<summary>Full configuration table (34 keys)</summary>
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -400,6 +400,7 @@ Most-used keys:
 | `reviewerTimeoutMs` | `60000` | Verdict deadline; on expiry the fallback policy applies |
 | `reviewerTools` | `[read, glob, grep]` | Tool allow-list on the legacy `start` seam (must be non-empty); the activation path is scoped by an Agent Preset, and the bundled `auto-review-reader` is fixed to `read`/`glob`/`grep` — set an explicit `reviewerPreset` for a different surface |
 | `fallbackPolicy` | `rejected` | Reviewer failure: `rejected` (fail closed) / `delegate` / `allow-once` |
+| `denyPolicy` | `reject` | A reviewer deny verdict: `reject` (final rejection, the default) / `ask` (continue to the human approval chain; the verdict is still audited, without an `outcome`, and no deny-reason feedback is injected) |
 | `maxReviewsPerTurn` | `10` | Real AI-verdict budget per open turn; beyond it, requests delegate |
 | `maxFailuresPerTurn` | `10` | Reviewer-failure budget per open turn (defaults to `maxReviewsPerTurn`) |
 | `reasonMaxChars` | `2000` | Cap for reviewer reasons and the redacted argument preview |

@@ -75,6 +75,38 @@ describe('audit-disabled degradation (rc.6 host)', () => {
     expect(feedback[0]!.text).toContain('Do not attempt to work around this denial')
   })
 
+  it('escalates an ask-mode deny without counting it as a rejection in the in-memory audit', async () => {
+    const harness = await mountHarness(
+      { toolsPolicy: { overrides: { bash: 'ai' } }, denyPolicy: 'ask' },
+      denyScript,
+    )
+    const callId = CallId('call-ask-degraded')
+    const downstream = vi.fn(async () => 'allowed-once')
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+      callId,
+    }, downstream)
+    expect(outcome).toBe('allowed-once')
+    expect(downstream).toHaveBeenCalledOnce()
+    // The host cannot stamp audit events, so the mirror is the only record —
+    // and a deny the human may override must not read as a rejection there.
+    expect(harness.session.snapshotEvents().some(event => auditEventTypeOf(event.type).startsWith('autoReview/'))).toBe(false)
+    const status = await invoke(harness.commands.registered[0], harness, 'status') as { kind: string; text: string }
+    expect(status.kind).toBe('success')
+    expect(status.text).toContain('0 denies')
+    // `/auto-review approve` has no denial to turn into a one-shot override.
+    const approve = await invoke(harness.commands.registered[0], harness, 'approve 1') as { kind: string; text: string }
+    expect(approve.kind).toBe('error')
+    expect(approve.text).toContain('No recent denial')
+    // No marker-free deny feedback is injected: the human decision governs.
+    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
+    }, async () => ({ kind: 'accept' }))
+    expect(decision).toMatchObject({ kind: 'accept' })
+  })
+
   it('reports the disabled-audit notice in /auto-review status', async () => {
     const harness = await mountHarness({ toolsPolicy: { overrides: { bash: 'ai' } } })
     const result = invoke(harness.commands.registered[0], harness, 'status')

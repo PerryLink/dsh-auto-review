@@ -54,6 +54,7 @@ function invoke(definition: CommandDefinition | undefined, harness: Harness, raw
 async function mountActivationDefault(options: {
   readonly withPresetRegistry?: boolean
   readonly pluginConfig?: Record<string, unknown>
+  readonly script?: () => ScriptedReview
 } = {}): Promise<{ harness: Harness; presets: ReturnType<typeof makeAgentPresets> }> {
   const presets = makeAgentPresets()
   const harness = await mountHarness(
@@ -63,7 +64,7 @@ async function mountActivationDefault(options: {
       reviewerProvider: undefined,
       ...options.pluginConfig,
     },
-    allowVerdict,
+    options.script ?? allowVerdict,
     {},
     undefined,
     'activation',
@@ -163,6 +164,37 @@ describe('bundled read-only reviewer preset', () => {
 
     const status = invoke(harness.commands.registered[0], harness, 'status')
     expect(status.text).toContain('Reviewer path: inline')
+    expect(status.text).toContain('degraded: true')
+  })
+
+  it('escalates an ask-mode deny from the degraded tool-less reviewer and audits the inline path', async () => {
+    const { harness } = await mountActivationDefault({
+      withPresetRegistry: false,
+      pluginConfig: { denyPolicy: 'ask' },
+      script: () => ({ verdict: { decision: 'deny', reason: 'cannot read the workspace' } }),
+    })
+    const downstream = vi.fn(async () => 'allowed-once')
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+    }, downstream)
+    expect(outcome).toBe('allowed-once')
+    expect(downstream).toHaveBeenCalledOnce()
+    // The degraded reviewer still produced a real verdict (one tool-less model
+    // call, no child), and its audit identity says so.
+    expect(harness.subagents.activations).toHaveLength(0)
+    expect(harness.llm.calls).toHaveLength(1)
+    const verdict = verdictOf(harness)
+    expect(verdict).toMatchObject({
+      provider: 'inline:llm',
+      reviewerPath: 'inline',
+      decision: 'deny',
+      reason: 'cannot read the workspace',
+    })
+    // Asked mode: the human chain owns the outcome, so the verdict has none.
+    expect(verdict).not.toHaveProperty('outcome')
+    expect(verdict.reviewerSessionId).toBeUndefined()
+    const status = invoke(harness.commands.registered[0], harness, 'status')
     expect(status.text).toContain('degraded: true')
   })
 

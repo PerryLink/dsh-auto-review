@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.15.12] - 2026-12-13
+
+### Added
+
+- **`denyPolicy`: opt-in escalation of a reviewer denial to the human approval chain (adapted from #87 by @wewark).** A valid `deny` verdict used to be final — the answerer settled `rejected` and fed the deny reason back to the model. With `denyPolicy: 'ask'`, a deny verdict continues down the answerer chain (`next()`) to the human answerer, so a human can override the reviewer. The `autoReview/verdict` audit event is still appended (decision / reason / risk level), but it records no `outcome` because the downstream answerer owns the decision — the same shape as a `delegate` fallback — and no deny-reason feedback is injected and no rejection count/circuit trip happens. The request-local receipt (`answerDetailed`) keeps `decision: 'deny'` (it is the reviewer's verdict) while `outcome` is whatever the chain settled (it can be `allowed-once`); the only marker of the delegation is `delegationReason: 'deny-policy'`, now typed `'risk-policy' | 'deny-policy'`. The default `'reject'` keeps the old fail-closed behaviour; the risk-policy override of an allow and every `fallbackPolicy` failure path are untouched, and a cached deny follows the same policy.
+
+### Fixed
+
+- **An escalated deny no longer reads as a rejection on an audit-degraded host.** When the session-log audit is unavailable (no `appendPluginRecord`, unmarked-host guard) the runtime keeps an in-memory mirror, and the mirror used to count a `denyPolicy: 'ask'` deny as a rejection before the escalation branch: the tally / `/auto-review approve` feed then offered to override a deny the human chain was already deciding. The escalated verdict still consumes the per-turn AI-verdict budget (it is a real review), but it is kept out of the in-memory deny tally, the `approve` feed and the panel's cumulative `denies`; the mirror's recent-verdict row still shows the deny. On hosts that can write the audit log the record is self-describing instead: a `deny` verdict with no `outcome`.
+
+### Docs
+
+- **Degraded paths and the audit trail.** An escalated deny changes no audit identity: a review from the degraded, tool-less reviewer (no `agentPresets` registry or no preset-capable provider) still records `reviewerPath: 'inline'` and `provider: 'inline:llm'` (and no `reviewerSessionId`, because no child ran), so an escalated deny from that path is identifiable after the fact; on hosts whose session log cannot carry audit records no `autoReview/*` event is written at all, and the behavior above applies to the mirror. The `denyPolicy` row is added to the configuration table in all five READMEs (full-table key count 33 → 34) and to `fixtures/config/config-full.yaml`.
+
 ## [0.15.11] - 2026-12-13
 
 ### Changed

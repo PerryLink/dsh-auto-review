@@ -485,6 +485,68 @@ describe('auto-review answerer', () => {
     })
   })
 
+  it('keeps a deny verdict final under the default denyPolicy: reject', async () => {
+    const harness = await auditHarness(
+      { toolsPolicy: { overrides: { bash: 'ai' } } },
+      () => ({ verdict: { decision: 'deny', reason: 'destructive and irreversible' } }),
+    )
+    let downstreamCalled = false
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+    }, async () => {
+      downstreamCalled = true
+      return 'allowed-once'
+    })
+    expect(outcome).toBe('rejected')
+    // The default path never reaches the human chain and still settles rejected.
+    expect(downstreamCalled).toBe(false)
+    expect(lastEvent(harness.session.snapshotEvents(), 'autoReview/verdict')?.data).toMatchObject({
+      decision: 'deny',
+      outcome: 'rejected',
+    })
+  })
+
+  it('escalates a deny verdict to the human chain with denyPolicy: ask', async () => {
+    const harness = await auditHarness(
+      { toolsPolicy: { overrides: { bash: 'ai' } }, denyPolicy: 'ask' },
+      () => ({ verdict: { decision: 'deny', reason: 'destructive and irreversible', riskLevel: 'high' } }),
+    )
+    const callId = CallId('call-deny-ask')
+    let downstreamCalled = false
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+      callId,
+    }, async () => {
+      downstreamCalled = true
+      // The human chain's decision, not the reviewer's deny, settles the request.
+      return 'allowed-once'
+    })
+    expect(downstreamCalled).toBe(true)
+    expect(outcome).toBe('allowed-once')
+    // A real review ran: exactly one reviewer child, and the deny stays audited.
+    expect(harness.subagents.starts).toHaveLength(1)
+    const events = harness.session.snapshotEvents()
+    const verdict = lastEvent(events, 'autoReview/verdict')
+    expect(verdict?.data).toMatchObject({
+      decision: 'deny',
+      reason: 'destructive and irreversible',
+      riskLevel: 'high',
+    })
+    // The answerer did not claim the request: the verdict records no outcome
+    // (the downstream answerer owns the decision), like a `delegate` fallback.
+    expect(verdict?.data).not.toHaveProperty('outcome')
+    // No rejection count/circuit trip from a deny the human then overrode.
+    expect(lastEvent(events, 'autoReview/circuit')).toBeUndefined()
+    // The human decision governs: no deny-reason feedback is injected.
+    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
+    }, async () => ({ kind: 'accept' }))
+    expect(decision).toMatchObject({ kind: 'accept' })
+  })
+
   it('classifies an abort-rejected run as timeout when the timer already fired', async () => {
     const harness = await auditHarness(
       { toolsPolicy: { overrides: { bash: 'ai' } }, reviewerTimeoutMs: 20 },
