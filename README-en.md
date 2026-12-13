@@ -7,7 +7,7 @@
 
 # dsh-auto-review
 
-Current version `0.15.9`.
+Current version `0.15.10`.
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
@@ -137,9 +137,9 @@ Pattern-based auto-approvers decide before dispatch, with no evidence. `dsh-auto
 
 ### Examples
 
-![dsh-auto-review: real terminal run](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review: illustrative terminal-output render](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
-*Animated replay of a real run recorded in this repository.*
+*Illustrative mockup: animated frames rendered from the real command output in this repository (not a screenshot).*
 
 These are the plugin's real entry points; install once, then call one.
 

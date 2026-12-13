@@ -12,5 +12,7 @@
     "hero": "1280x720",
     "gif": "960x540",
     "gifSeconds": 4
-  }
+  },
+  "illustrative": true,
+  "illustrativeNote": "Images are illustrative mockups rendered from real command output, not screenshots."
 }

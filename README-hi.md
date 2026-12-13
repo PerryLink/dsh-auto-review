@@ -45,9 +45,9 @@ dsh plugin --profile <name> add dsh-auto-review
   <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review claim फ़नल: सीमा पार करने वाला अनुरोध claim गेट, साक्ष्य संयोजन, केवल-पठन समीक्षक कक्ष और निर्णय अनुबंध से गुज़रता है, फिर तीन निकासों (allow / deny / fallback) में से एक में तय होता है; गैर-ai, समाप्त बजट और delegate next() से मानव उत्तरकर्ता की ओर निकलते हैं, never और समीक्षक विफलताएँ दाईं ओर नियतात्मक रूप से बंद होती हैं, और नीचे केवल-लॉग ऑडिट श्रृंखला चलती है">
 </picture>
 
-![dsh-auto-review का असली टर्मिनल रन](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review का इलस्ट्रेटिव टर्मिनल-आउटपुट रेंडर](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
-*इस रिपॉज़िटरी में दर्ज असली रन का एनिमेटेड रीप्ले।*
+*इलस्ट्रेटिव मॉकअप: इस रिपॉज़िटरी में असली कमांड आउटपुट से रेंडर किए गए एनिमेटेड फ़्रेम (स्क्रीनशॉट नहीं)।*
 
 *संरचना: एक claim फ़नल — चार गेट हर सीमा-पार करने वाले अनुरोध को संकीर्ण करते हैं, केवल ai नीति केवल-पठन समीक्षक (agent सबएजेंट या स्थानीय Phocinae) तक पहुँचती है, और निर्णय तीन निकासों (allow / deny / fallback) में से एक में तय होता है; दाईं ओर next() प्रत्यायोजन और नियतात्मक क्लोज़ हैं, नीचे केवल-लॉग ऑडिट श्रृंखला।*
 

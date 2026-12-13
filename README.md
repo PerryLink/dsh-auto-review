@@ -7,7 +7,7 @@
 
 # dsh-auto-review
 
-当前版本 `0.15.9`。
+当前版本 `0.15.10`。
 
 **让第二个模型在审批链上替你裁决——人类零点击，危险操作零漏网。**
 
@@ -40,9 +40,9 @@ dsh plugin --profile <name> add dsh-auto-review
 
 ## 它是什么
 
-![dsh-auto-review 真实终端运行](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
+![dsh-auto-review 终端输出示意渲染](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
 
-*本仓库一次真实运行的动图回放。*
+*示意动图（Illustrative mockup）：由本仓库真实命令输出渲染的示意帧，不是真实截图。*
 
 当某个动作越过沙箱边界，`dsh-auto-review` 把审批决定交给第二个模型：一个只读审查子代理读取真实工作区（经 `read`/`glob`/`grep` 白名单）、已流式传出的工具调用参数（敏感值已脱敏）、请求理由与你的风险规则，返回结构化裁决 `{ decision, reason, riskLevel }`——人类无需批准任何事，也没有任何不安全的东西蒙混过关。拒绝裁决会把理由反馈给调用模型，让代理学会原因而不是盲目重试；每一次决策都能从会话日志重建。审查子代理默认由随包注册的只读 Agent Preset 组成；若宿主不提供 preset 注册服务或可挂载 preset 的 provider，审查会明确降级为无工具单次模型调用（见「三步上手」）。
 
