@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { isMarkedAuditEvent, isUnmarkedHostVersion, peerSessionVersion } from '../src/audit.ts'
+import { isMarkedAuditEvent, isUnmarkedHostVersion, loadAppendPluginRecord, peerSessionVersion } from '../src/audit.ts'
 import { createDetachedSession } from './session-helpers.ts'
 
 describe('isUnmarkedHostVersion', () => {
@@ -56,8 +56,14 @@ describe('isUnmarkedHostVersion', () => {
     }
   })
 
+  it('flags every 0.3.x prerelease line (legacy append cannot stamp the marker)', () => {
+    for (const version of ['0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.10-alpha.2']) {
+      expect(isUnmarkedHostVersion(version), `${version} must classify as unmarked`).toBe(true)
+    }
+  })
+
   it('treats later and non-rc versions as possibly-marker-aware (verified by the probe)', () => {
-    for (const version of ['0.1.0-rc.9', '0.1.1-rc.3', '0.2.0', '0.2.1', '0.1.0', '1.0.0', '0.1.0-rc.8-nightly']) {
+    for (const version of ['0.1.0-rc.9', '0.1.1-rc.3', '0.2.0', '0.2.1', '0.3.0', '0.1.0', '1.0.0', '0.1.0-rc.8-nightly']) {
       expect(isUnmarkedHostVersion(version)).toBe(false)
     }
   })
@@ -65,6 +71,12 @@ describe('isUnmarkedHostVersion', () => {
   it('rejects garbage without throwing', () => {
     expect(isUnmarkedHostVersion('')).toBe(false)
     expect(isUnmarkedHostVersion('not-a-version')).toBe(false)
+  })
+})
+
+describe('appendPluginRecord resolution', () => {
+  it('resolves the host writer from @deepseek-ai/dsh-session-store on 0.3.x', () => {
+    expect(typeof loadAppendPluginRecord()).toBe('function')
   })
 })
 

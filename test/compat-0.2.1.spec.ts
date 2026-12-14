@@ -151,7 +151,7 @@ describe('reviewer seam dispatch on an activation host', () => {
     expect(spec.request.agentPreset).toBe('read-only-reviewer')
     expect(spec.request.prompt).toEqual(spec.prompt)
     // The audit names the activation path and the provider that actually ran.
-    const verdict = harness.session.snapshotEvents().find(event => event.type === 'autoReview/verdict')
+    const verdict = harness.session.snapshotEvents().find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
     expect(verdict?.data).toMatchObject({ provider: 'mock', reviewerPath: 'activation' })
     expect(verdict?.data).toHaveProperty('reviewerSessionId')
   })
@@ -171,7 +171,7 @@ describe('reviewer seam dispatch on an activation host', () => {
     expect(harness.llm.calls).toHaveLength(1)
     // The inline audit says so: no subagent is claimed, and no reviewer
     // session id exists because no child session was created.
-    const verdict = harness.session.snapshotEvents().find(event => event.type === 'autoReview/verdict')
+    const verdict = harness.session.snapshotEvents().find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
     expect(verdict?.data).toMatchObject({ provider: 'inline:llm', reviewerPath: 'inline' })
     expect(verdict?.data).not.toHaveProperty('reviewerSessionId')
   })
@@ -212,7 +212,7 @@ describe('reviewer audit path on the legacy seam', () => {
     }, next)
     expect(outcome).toBe('allowed-once')
     expect(harness.subagents.starts).toHaveLength(1)
-    const verdict = harness.session.snapshotEvents().find(event => event.type === 'autoReview/verdict')
+    const verdict = harness.session.snapshotEvents().find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
     expect(verdict?.data).toMatchObject({ provider: 'mock', reviewerPath: 'legacy-child' })
     expect(verdict?.data).toHaveProperty('reviewerSessionId')
   })

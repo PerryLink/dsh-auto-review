@@ -109,6 +109,12 @@ export function isUnmarkedHostVersion(version: string): boolean {
   // append option, and that must fail open into the probe instead.
   const rc02 = /^0\.2\.(\d+)-/.exec(v)
   if (rc02 !== null) return Number(rc02[1]) >= 0
+  // 0.3.x prereleases keep the same surface-only `append` signature. A
+  // session-store that exports `appendPluginRecord` is resolved before this
+  // classifier and never needs the legacy append; without that writer this
+  // guard must fail closed so no unmarked event pollutes the log.
+  const rc03 = /^0\.3\.(\d+)-/.exec(v)
+  if (rc03 !== null) return Number(rc03[1]) >= 0
   return false
 }
 
@@ -156,8 +162,10 @@ let appendPluginRecord: AppendPluginRecord | null | undefined
  * realpath second — a profile installed with `autoInstallPeers: false` links
  * no `@deepseek-ai/dsh-session` beside the plugin at all, and
  * {@link peerSessionVersion} therefore returns `null` even though the running
- * host does export the entry point. The result is cached: capability does not
- * change within one process.
+ * host does export the entry point. `0.3.x` exports the writer from
+ * `@deepseek-ai/dsh-session-store`; older lines exported it from
+ * `@deepseek-ai/dsh-session`, so both specifiers are tried. The result is
+ * cached: capability does not change within one process.
  * @returns the appender, or null on hosts that cannot write plugin records.
  */
 export function loadAppendPluginRecord(): AppendPluginRecord | null {
@@ -173,15 +181,18 @@ export function loadAppendPluginRecord(): AppendPluginRecord | null {
     }
   }
   for (const candidate of candidates) {
-    try {
-      const mod = createRequire(candidate)('@deepseek-ai/dsh-session') as { appendPluginRecord?: unknown }
-      if (typeof mod.appendPluginRecord === 'function') {
-        appendPluginRecord = mod.appendPluginRecord as AppendPluginRecord
-        break
+    for (const specifier of ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session']) {
+      try {
+        const mod = createRequire(candidate)(specifier) as { appendPluginRecord?: unknown }
+        if (typeof mod.appendPluginRecord === 'function') {
+          appendPluginRecord = mod.appendPluginRecord as AppendPluginRecord
+          break
+        }
+      } catch {
+        // Not resolvable from this candidate/specifier; try the next.
       }
-    } catch {
-      // Not resolvable from this candidate; try the next.
     }
+    if (appendPluginRecord !== null) break
   }
   return appendPluginRecord
 }
