@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **The bundled `auto-review-reader` preset now mounts on DSH 0.2.2-rc.5+.** On those hosts `@deepseek-ai/dsh-tool-fs-search` declares `sampleOverCapGlobResults` as a required boolean, so the preset row with no `config` failed validation (`$.sampleOverCapGlobResults missing required value`, #93). The row now sets `sampleOverCapGlobResults: false`, matching the host base configuration's default.
 - Docs: refresh the five-language compatibility table's verified-host row to `dsh-v0.3.0-rc.1` (2026-12-12) and align the `engines.dsh` text with `package.json`. No code/API change.
 
 ## [0.15.12] - 2026-12-13
