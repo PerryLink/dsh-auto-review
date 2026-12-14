@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { isMarkedAuditEvent, isUnmarkedHostVersion, loadAppendPluginRecord, peerSessionVersion } from '../src/audit.ts'
+import { auditEventTypeOf, auditRecordEventType, isMarkedAuditEvent, isUnmarkedHostVersion, loadAppendPluginRecord, peerSessionVersion } from '../src/audit.ts'
 import { createDetachedSession } from './session-helpers.ts'
 
 describe('isUnmarkedHostVersion', () => {
@@ -77,6 +77,12 @@ describe('isUnmarkedHostVersion', () => {
 describe('appendPluginRecord resolution', () => {
   it('resolves the host writer from @deepseek-ai/dsh-session-store on 0.3.x', () => {
     expect(typeof loadAppendPluginRecord()).toBe('function')
+  })
+
+  it('round-trips plugin-record and historical autoReview spellings', () => {
+    expect(auditRecordEventType('verdict')).toBe('plugin:dsh-auto-review/verdict')
+    expect(auditEventTypeOf('plugin:dsh-auto-review/verdict')).toBe('autoReview/verdict')
+    expect(auditEventTypeOf('autoReview/verdict')).toBe('autoReview/verdict')
   })
 })
 
