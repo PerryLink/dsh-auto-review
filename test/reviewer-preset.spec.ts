@@ -86,6 +86,15 @@ function verdictOf(harness: Harness): Record<string, unknown> {
 }
 
 describe('bundled read-only reviewer preset', () => {
+  it('sets the required fs-search config on the bundled tool-fs-search row', () => {
+    // On 0.2.2-rc.5+ the tool's `sampleOverCapGlobResults` is a required
+    // boolean; a row without config fails preset mounting (#93).
+    const row = BUNDLED_REVIEWER_PRESET_DEFINITION.plugins.find(
+      entry => entry.name === '@deepseek-ai/dsh-tool-fs-search',
+    )
+    expect(row?.config).toEqual({ sampleOverCapGlobResults: false })
+  })
+
   it('registers a read-only preset on a stock activation host and uses it via spawn', async () => {
     const { harness, presets } = await mountActivationDefault()
     const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {

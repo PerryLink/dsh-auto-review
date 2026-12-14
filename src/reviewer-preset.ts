@@ -123,6 +123,13 @@ export const BUNDLED_REVIEWER_PRESET_DEFINITION: ReviewerPresetDefinition = {
     {
       id: 'tool-fs-search',
       name: '@deepseek-ai/dsh-tool-fs-search',
+      config: {
+        // On 0.2.2-rc.5+ this tool declares `sampleOverCapGlobResults` as a
+        // required boolean; an omitted config fails the preset mount
+        // ("$.sampleOverCapGlobResults missing required value", #93).
+        // `false` matches the host base configuration's default.
+        sampleOverCapGlobResults: false,
+      },
     },
   ],
 }
