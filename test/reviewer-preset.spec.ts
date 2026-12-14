@@ -14,6 +14,7 @@ import {
   BUNDLED_REVIEWER_PRESET,
   BUNDLED_REVIEWER_PRESET_DEFINITION,
 } from '../src/index.ts'
+import { auditEventTypeOf } from '../src/audit.ts'
 import {
   appendRequestHeader,
   dispatchAskedApproval,
@@ -79,7 +80,7 @@ async function mountActivationDefault(options: {
 
 /** The single `autoReview/verdict` payload of a session. */
 function verdictOf(harness: Harness): Record<string, unknown> {
-  const event = harness.session.snapshotEvents().find(entry => entry.type === 'autoReview/verdict')
+  const event = harness.session.snapshotEvents().find(entry => auditEventTypeOf(entry.type) === 'autoReview/verdict')
   if (event === undefined) throw new Error('no verdict event was written')
   return event.data as Record<string, unknown>
 }

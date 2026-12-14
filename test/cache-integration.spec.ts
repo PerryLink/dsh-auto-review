@@ -151,7 +151,7 @@ describe('verdict cache integration', () => {
     // Two reviews, not one review plus a cross-workspace replay.
     expect(harness.subagents.starts).toHaveLength(2)
     const verdicts = [...workspaceA.snapshotEvents(), ...workspaceB.snapshotEvents()]
-      .filter(event => event.type === 'autoReview/verdict')
+      .filter(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
     expect(verdicts).toHaveLength(2)
     expect(verdicts.every(event => !('cached' in (event.data as Record<string, unknown>)))).toBe(true)
   })
