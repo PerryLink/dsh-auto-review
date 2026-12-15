@@ -9,12 +9,11 @@
  *
  * The fingerprint is a SHA-256 digest of `toolName` and the CANONICALIZED
  * call arguments. Only the digest is stored — plaintext arguments (which may
- * be sensitive) never enter the cache. Normalization strips volatile fields
- * (timestamps, request/correlation ids, nonces, …) and sorts object keys, so
- * argument ORDER and FORMATTING differences do not split what is semantically
- * the same action. Keys that name a semantic target (`id`, `callId`,
- * `sessionId`, …) are deliberately NOT volatile: stripping them would
- * collapse distinct actions into one verdict.
+ * be sensitive) never enter the cache. Normalization sorts object keys only,
+ * so argument ORDER and FORMATTING differences do not split the same action;
+ * NO field is stripped. Time/date/request identifiers can name a semantic
+ * target for a tool, so treating them as volatile would let an allow for one
+ * target replay for another.
  * @module dsh-auto-review/cache
  */
 
@@ -34,31 +33,9 @@ export interface CachedVerdict {
 }
 
 /**
- * Volatile argument keys, normalized (lowercased, `_`/`-` removed) before
- * matching: transient per-request metadata that would split the fingerprint
- * for an otherwise identical action. Semantic target keys are deliberately
- * absent — a fingerprint must not collapse two different actions.
- */
-const VOLATILE_KEYS = new Set<string>([
-  // time / date ephemera
-  'timestamp', 'time', 'ts', 'epoch', 'now', 'datetime', 'date',
-  'createdat', 'updatedat', 'expiresat',
-  // request / observability identifiers
-  'requestid', 'reqid', 'correlationid', 'traceid', 'spanid', 'runid',
-  // randomness / uniqueness ephemera
-  'nonce', 'random', 'jitter', 'salt', 'seed', 'uuid', 'guid',
-])
-
-/** Lowercase a key and strip word separators for the volatile set lookup. */
-function normalizeKey(key: string): string {
-  return key.replace(/[_\-\s]/gu, '').toLowerCase()
-}
-
-/**
- * Recursively canonicalize a parsed JSON value: strip volatile keys, sort
- * object keys, and recurse. Returns a plain JSON value whose `JSON.stringify`
- * is deterministic for the same semantic arguments regardless of key order
- * or input formatting.
+ * Recursively canonicalize a parsed JSON value: sort object keys and recurse.
+ * Returns a plain JSON value whose `JSON.stringify` is deterministic for the
+ * same arguments regardless of key order or input formatting.
  * @param value - the parsed (JSON-safe) value to canonicalize.
  * @returns the canonicalized JSON-safe value.
  */
@@ -67,7 +44,6 @@ function canonicalize(value: unknown): unknown {
   if (typeof value === 'object' && value !== null) {
     const entries: Array<[string, unknown]> = []
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-      if (VOLATILE_KEYS.has(normalizeKey(key))) continue
       entries.push([key, canonicalize(item)])
     }
     entries.sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0)
@@ -79,8 +55,8 @@ function canonicalize(value: unknown): unknown {
 }
 
 /**
- * Canonical JSON text of an argument value: volatile keys removed, object
- * keys sorted. Formatting- and order-stable.
+ * Canonical JSON text of an argument value: object keys sorted.
+ * Formatting- and order-stable; every key/value is preserved.
  * @param value - any parsed (JSON-safe) argument value.
  * @returns the canonical JSON string.
  */

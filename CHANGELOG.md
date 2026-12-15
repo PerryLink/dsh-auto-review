@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.15.13] - 2026-12-15
+
+### Fixed
+
+- Security and correctness fixes from the 2026-12-14 audit: approval-cache fingerprints no longer drop volatile keys, host-version gate verifies DSH 0.3/0.4 ranges, peer ranges and docs aligned; includes remote audit fix for DSH 0.3.x session-store records.
+
 ### Fixed
 
 - Docs: refresh the five-language compatibility table's verified-host row to `dsh-v0.3.0-rc.1` (2026-12-12) and align the `engines.dsh` text with `package.json`. No code/API change.

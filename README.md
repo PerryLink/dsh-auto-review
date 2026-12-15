@@ -6,7 +6,7 @@
 
 # dsh-auto-review
 
-当前版本 `0.15.12`。
+当前版本 `0.15.13`。
 
 **让第二个模型在审批链上替你裁决——人类零点击，危险操作零漏网。**
 
@@ -17,7 +17,7 @@
 [安装](#三步上手) · [配置](#配置) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.1%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#兼容性)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#兼容性)
 [![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
 [![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933?style=flat-square&labelColor=2B3245)](#兼容性)
@@ -541,6 +541,7 @@ config:
 
 ## 已知限制
 
+- **裁决缓存只对完全相同的参数重放。** 指纹是 `工作区 + 工具 + 参数` 的 SHA-256；归一化只排序对象键，**不剥离** `date`、`time`、`timestamp`、`uuid`、`nonce`、`requestId` 等任何字段（见 `src/cache.ts`）。仅参数格式/键顺序不同不会拆开同一动作；任何字段值不同（包括仅日期/时间不同）都不会命中同一缓存。
 - **两种不同的暴露面，两种不同的解法——彼此不能互相替代。** *注入式*上下文（工作区指令文件、第三方插件注入）会被重新注入到任何新建的 agent 会话中；宿主运行时上下文快照在 pre-step 之后被重新接纳，明确不在防火墙承诺范围内，因此在 `reviewerProvider: fork` 与 `reviewerProvider: spawn` 下抵达审查器的内容完全相同——同一请求下实测逐字节一致。关闭它的是 `agent/pre-step` 来源过滤，且在两种 provider 下都有效；**仅切换到 `spawn` 并不能阻止工作区指令进入审查器。** 另一方面，`fork` 会用委派会话已完成的回合为子会话播种：那段历史已经是子会话自己的日志，而不是进入某一步的消息，因此过滤无法触及，只有 `spawn` 能避免，两者之间由审查器提示词的“不可信记录”围栏作为缓解。在上述两次追踪中，播种并未产生额外消息，因此其实际影响尚未量化。默认 preset 路径因此要求 preset-capable provider（`spawn`），这同时避免了播种；但显式配置 `reviewerProvider: fork` 且不使用 preset 时，该暴露面仍按上述分析存在。
 - 审查器需要可用的 LLM 路由（默认继承）；没有路由时，每次审查都会按 `fallbackPolicy` 回退——绝不会静默放行。
 - `reviewerTools` 中的名称必须是 profile 中已存在的全局工具；未知名称会使审查器子代理在最早点大声失败并回退。
@@ -580,7 +581,7 @@ config:
 
 | 方面 | 状态 |
 |---|---|
-| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.1`（2026-12-12 核验）：`engines.dsh >=0.2.2-0 <0.3.0`；P0 兼容路径已有回归测试。 |
+| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.1`（2026-12-12 核验）：`engines.dsh >=0.2.2-0 <0.4.0-0`；P0 兼容路径已有回归测试。 |
 | Node | `^22.19.0 \|\| >=24.0.0` |
 | 平台 | 全部（宿主 answerer；可选 Web 审查面板，依赖会话投影能力） |
 | 模型 | 任意生成式模型（审查器默认继承会话代理的路由；`reviewerModel` 可覆盖），或本机非生成式的 `Phocinae-Largha-150M-v1` 决策模型（`reviewerBackend: phocinae`） |

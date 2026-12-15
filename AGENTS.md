@@ -51,7 +51,7 @@ Standalone DeepSeek Harness plugin repository (`dsh-auto-review`); this file rec
 
 CI (`ci.yml`) additionally proves the packed artifact: `pnpm pack --pack-destination out` then `node scripts/smoke-package.mjs out`, which installs the tarball into a scratch project and loads the node faces through the package exports.
 
-`scripts/check-host-versions.mjs` (CI job `host-compat`) fails when the `@deepseek-ai/dsh-*` peer pins no longer cover the newest rc line published by `@deepseek-ai/dsh` on any dist-tag, or when the npm `alpha` line outruns both the alpha peer segments and the dev-pinned alpha — bump the pins (or document a deliberate stay-behind) before publishing.
+`scripts/check-host-versions.mjs` (CI job `host-compat`) checks every `@deepseek-ai/dsh-*` peer range against the registry's `latest`, `next`, and `alpha` dist-tags and fails when any DSH peer range does not admit a published version (including 0.3.0 prereleases/stable) — bump the peer ranges (or document a deliberate stay-behind) before publishing.
 
 ## Release
 

@@ -121,6 +121,16 @@ describe('verdict cache integration', () => {
     expect(verdictData(harness).every(verdict => !('cached' in verdict))).toBe(true)
   })
 
+  it('does not replay an allow when only a date/time field differs', async () => {
+    const harness = await auditHarness({ toolsPolicy: { overrides: { bash: 'ai' } } })
+    presentCall(harness, CallId('call-1'), '{"command":"schedule","date":"2026-12-14"}')
+    presentCall(harness, CallId('call-2'), '{"command":"schedule","date":"2027-01-01"}')
+    await review(harness, CallId('call-1'))
+    await review(harness, CallId('call-2'))
+    expect(harness.subagents.starts).toHaveLength(2)
+    expect(verdictData(harness).every(verdict => !('cached' in verdict))).toBe(true)
+  })
+
   it('never replays a verdict across workspaces (same tool+args, different cwd)', async () => {
     // The same command is a different action in a different workspace root.
     // With `sessionId` absent from the old fingerprint an allow observed in a

@@ -1,7 +1,7 @@
 /**
  * Same-fingerprint verdict cache unit tests: fingerprint normalization
- * (volatile-field stripping, key-order and formatting stability, semantic-key
- * preservation, unparseable-input fallback) and the TTL/eviction/counter
+ * (key-order and formatting stability, preservation of every field including
+ * time/date identifiers, unparseable-input fallback) and the TTL/eviction/counter
  * behavior of {@link VerdictCache} (hit, expiry, disabled cache, cap).
  * @module dsh-auto-review/test/cache.spec
  */
@@ -24,13 +24,15 @@ describe('fingerprint normalization', () => {
     expect(fingerprint('bash', '{ "command" : "ls" }', WS)).toBe(fingerprint('bash', '{"command":"ls"}', WS))
   })
 
-  it('strips volatile fields (timestamp, request id, nonce)', () => {
+  it('preserves time/date/request-id/nonce fields so different targets do not collide', () => {
     expect(fingerprint('bash', '{"command":"ls","timestamp":123}', WS))
-      .toBe(fingerprint('bash', '{"command":"ls","timestamp":999}', WS))
+      .not.toBe(fingerprint('bash', '{"command":"ls","timestamp":999}', WS))
     expect(fingerprint('bash', '{"command":"ls","requestId":"r1"}', WS))
-      .toBe(fingerprint('bash', '{"command":"ls","requestId":"r2"}', WS))
+      .not.toBe(fingerprint('bash', '{"command":"ls","requestId":"r2"}', WS))
     expect(fingerprint('bash', '{"command":"ls","nonce":"n1"}', WS))
-      .toBe(fingerprint('bash', '{"command":"ls","nonce":"n2"}', WS))
+      .not.toBe(fingerprint('bash', '{"command":"ls","nonce":"n2"}', WS))
+    expect(fingerprint('calendar', '{"date":"2026-12-14","title":"x"}', WS))
+      .not.toBe(fingerprint('calendar', '{"date":"2027-01-01","title":"x"}', WS))
   })
 
   it('keeps semantic target keys in the fingerprint (no over-stripping)', () => {
@@ -67,9 +69,9 @@ describe('fingerprint normalization', () => {
 })
 
 describe('canonicalArguments', () => {
-  it('sorts nested object keys and strips volatile fields', () => {
+  it('sorts nested object keys and preserves every field', () => {
     expect(canonicalArguments({ b: { y: 1, x: 2 }, a: 1, timestamp: 3 }))
-      .toBe('{"a":1,"b":{"x":2,"y":1}}')
+      .toBe('{"a":1,"b":{"x":2,"y":1},"timestamp":3}')
   })
 })
 
