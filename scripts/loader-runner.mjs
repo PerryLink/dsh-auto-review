@@ -57,7 +57,7 @@ const configRequire = createRequire(resolve(import.meta.dirname, '../package.jso
  * @param {import('@deepseek-ai/dsh-session').SessionId} id - explicit session id.
  */
 function createSession(ctx, id) {
-  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id), undefined, undefined, 'snapshot'))
+  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id), undefined, undefined, 'snapshot'), ctx.sessionData)
   const session = ctx.sessions.prepare(data, { mode: 'create' })
   ctx.effect(function* () {
     const detach = ctx.sessions.enter(session)

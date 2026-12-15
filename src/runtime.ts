@@ -14,13 +14,16 @@ import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm/mes
 // Type-only: declares this plugin's producer-owned message source kind.
 import type {} from './message-source.ts'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
-import type { Session, SessionEventMap } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEventMap, SessionId } from '@deepseek-ai/dsh-session'
 import { sessionEvents } from './session-events.ts'
 import type { ApprovalOutcome, ApprovalRequest, ApprovalRequestId } from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-user-approval'
+// Type-only: the optional Settings service used to suppress its own auto-generated page.
+import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-subagent'
-import type { PostToolDecision, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import type { PostToolDecision, PreToolDecision, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
+import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-llm/message'
 import type { CallId } from './call-id.ts'
 import { auditRecordEventType, isMarkedAuditEvent, isUnmarkedHostVersion, loadAppendPluginRecord, peerSessionVersion, type AuditSupport } from './audit.ts'
@@ -55,7 +58,7 @@ import {
   type AutoReviewVerdictId,
   type ReviewerPath,
 } from './events.ts'
-import { isReviewFailure, newCircuitId, newRejectionId, newVerdictId, presetCapableProvider, runReview, sanitizedArgumentsText, truncate } from './review.ts'
+import { isReviewFailure, newCircuitId, newRejectionId, newVerdictId, presetCapableProvider, redactReviewerText, runReview, sanitizeArguments, sanitizedArgumentsText, truncate } from './review.ts'
 import type { OverrideContext, ReviewFailure, ReviewResolution } from './review.ts'
 import { BUNDLED_REVIEWER_PRESET, BundledReviewerPreset, hasAgentPresets } from './reviewer-preset.ts'
 import { reviewerSubagentSeam } from './subagent-compat.ts'
@@ -106,6 +109,93 @@ export const inject = ['approval', 'subagents', 'commands', 'tools']
 /** How long an injected feedback text stays available for its tool result (bounded cleanup). */
 const FEEDBACK_TTL_MS = 5 * 60_000
 
+/** One process-wide map key that cannot alias across sessions. */
+function feedbackKey(sessionId: SessionId, callId: CallId): string {
+  return `${String(sessionId)}\u0000${String(callId)}`
+}
+
+/** Redact every text block in a content array, preserving untouched identity. */
+function redactContentBlocks(blocks: readonly ContentBlock[]): readonly ContentBlock[] {
+  let changed = false
+  const redacted = blocks.map((block) => {
+    if (block.type !== 'text') return block
+    const text = redactReviewerText(block.text)
+    if (text === block.text) return block
+    changed = true
+    return { ...block, text }
+  })
+  return changed ? redacted : blocks
+}
+
+/** Recursively redact string leaves of a lossless JSON value. */
+function redactJsonValue(value: unknown): unknown {
+  if (typeof value === 'string') return redactReviewerText(value)
+  if (Array.isArray(value)) return value.map(redactJsonValue)
+  if (value !== null && typeof value === 'object') {
+    const output: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(value)) output[key] = redactJsonValue(entry)
+    return output
+  }
+  return value
+}
+
+/** Redact one user-message context a tool result may attach. */
+function redactContextMessage(message: UserMessage): UserMessage {
+  const content = redactContentBlocks(message.content)
+  return content === message.content ? message : { ...message, content: content as UserMessage['content'] }
+}
+
+/**
+ * Apply reviewer redaction to a post-execute decision. The reviewer's own
+ * read tools are not workspace-confined, so their raw output must not reach
+ * the reviewer provider or its session log through a content, value or
+ * additional-context replacement.
+ */
+function redactReviewerDecision(
+  decision: PostToolDecision,
+  result: Readonly<ToolExecutionResult>,
+): PostToolDecision {
+  const contexts = decision.additionalContexts?.map(redactContextMessage)
+  const withContexts = <T extends PostToolDecision>(next: T): T => (
+    contexts === undefined ? next : { ...next, additionalContexts: contexts }
+  )
+  if (decision.kind === 'block') {
+    const feedback = redactContentBlocks(decision.feedback) as ContentBlock[]
+    if (feedback === decision.feedback && contexts === undefined) return decision
+    return withContexts({ ...decision, feedback })
+  }
+  if (decision.content !== undefined) {
+    const content = redactContentBlocks(decision.content) as ContentBlock[]
+    if (content === decision.content && contexts === undefined) return decision
+    return withContexts({ ...decision, content })
+  }
+  if (decision.value !== undefined) {
+    return withContexts({ ...decision, value: redactJsonValue(decision.value) as typeof decision.value })
+  }
+  // The chain accepted the call unchanged; the model-visible presentation is
+  // the tool's own content, so redact that while preserving the canonical value.
+  const content = redactContentBlocks(result.content)
+  if (content === result.content && contexts === undefined) return decision
+  return withContexts({ kind: 'accept', content: [...content] })
+}
+
+/** The part of the permission-preset service this plugin reads. */
+interface PermissionPresetReader {
+  current(session: Session): string
+}
+
+/** The last durable permission preset selection in a session log. */
+function lastPermissionPreset(session: Session): string | undefined {
+  const events = sessionEvents(session)
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index] as { type: string; data?: unknown }
+    if (event.type !== 'permission/preset') continue
+    const preset = (event.data as { preset?: unknown } | undefined)?.preset
+    return typeof preset === 'string' ? preset : undefined
+  }
+  return undefined
+}
+
 /** One recorded feedback text waiting for the denied/failed call's tool result. */
 interface FeedbackEntry {
   readonly text: string
@@ -126,6 +216,8 @@ interface MemoryVerdict {
    * deny tally and `/auto-review approve` feed must not count it.
    */
   readonly escalated?: true
+  /** Set when the verdict came from the opt-in pre-execute supervision gate. */
+  readonly mode?: 'supervision'
 }
 
 /** One in-memory denial record for `/auto-review approve` (newest first). */
@@ -264,7 +356,10 @@ export class AutoReviewRuntime {
   private readonly reviewerSessions = new ReviewerChildren()
 
   /** Feedback texts keyed by call id, consumed (and deleted) by the post-execute listener. */
-  private readonly feedback = new Map<CallId, FeedbackEntry>()
+  private readonly feedback = new Map<string, FeedbackEntry>()
+
+  /** Aborted when this mount unloads; every in-flight reviewer observes it. */
+  private readonly disposal = new AbortController()
 
   /** Whether the host honors the audit envelope's `ignorable` marker: unknown until the first append (or the peer-version pre-check). */
   private auditSupport: AuditSupport = 'unknown'
@@ -289,6 +384,9 @@ export class AutoReviewRuntime {
   /** Same-fingerprint verdict cache (TTL + eviction only; no verdict semantics). */
   private readonly cache: VerdictCache
 
+  /** A separate cache for supervision verdicts: the prompt mode is part of the decision. */
+  private readonly supervisionCache: VerdictCache
+
   constructor(
     private readonly ctx: Context,
     readonly config: ResolvedConfig,
@@ -296,6 +394,7 @@ export class AutoReviewRuntime {
     private readonly reviewerPreset?: BundledReviewerPreset,
   ) {
     this.cache = new VerdictCache({ ttlMs: config.verdictCacheTtlMs, maxEntries: config.verdictCacheMaxEntries })
+    this.supervisionCache = new VerdictCache({ ttlMs: config.verdictCacheTtlMs, maxEntries: config.verdictCacheMaxEntries })
   }
 
   // --- Audit-host capability (ignorable envelope marker) --------------------
@@ -493,7 +592,7 @@ export class AutoReviewRuntime {
     if (tally === undefined) return
     if (rejection) tally.denies += 1
     else if (!verdict.denial) tally.allows += 1
-    tally.recent.unshift({ id: verdict.id, toolName: verdict.toolName, denial: verdict.denial })
+    tally.recent.unshift({ id: verdict.id, toolName: verdict.toolName, denial: verdict.denial, ...verdict.mode === undefined ? {} : { mode: verdict.mode } })
     if (tally.recent.length > MEMORY_RECENT_CAP) tally.recent.length = MEMORY_RECENT_CAP
     if (rejection) {
       tally.recentDenies.unshift({ id: verdict.id, toolName: verdict.toolName })
@@ -554,6 +653,7 @@ export class AutoReviewRuntime {
       recent: memory.verdicts.slice(0, 10).map(verdict => ({
         toolName: verdict.toolName,
         decision: verdict.denial ? 'deny' as const : 'allow' as const,
+        ...verdict.mode === undefined ? {} : { mode: verdict.mode },
       })),
     }
   }
@@ -592,7 +692,19 @@ export class AutoReviewRuntime {
    */
   livePanelView(state: AutoReviewProjectionState): AutoReviewProjection {
     const folded = viewAutoReview(state)
-    if (this.auditMayAppend()) return folded
+    if (this.auditMayAppend()) {
+      // The fold's `enabled` was seeded from the mount-time default (the pure
+      // projection init cannot see live config). A Settings edit to
+      // `enableByDefault` must reach the panel without a restart, so resolve
+      // the effective state from the session log plus the live config.
+      const session = this.sessionById(state.sessionId)
+      if (session === undefined) return folded
+      const memory = this.memoryFor(session)
+      const enabled = effectiveAutoReviewState(sessionEvents(session))
+        ?? memory.enabledOverride
+        ?? this.config.enableByDefault
+      return enabled === folded.enabled ? folded : { ...folded, enabled }
+    }
     const session = this.sessionById(state.sessionId)
     if (session === undefined) return folded
     const memory = this.memoryFor(session)
@@ -621,12 +733,35 @@ export class AutoReviewRuntime {
         at: Date.now(),
         durationMs: 0,
         decision: verdict.denial ? 'deny' as const : 'allow' as const,
+        ...verdict.mode === undefined ? {} : { mode: verdict.mode },
       })),
       recentDenies: tally.recentDenies.map(deny => ({
         reviewId: String(deny.id),
         toolName: deny.toolName,
       })),
     }
+  }
+
+  /**
+   * Whether the session's effective permission preset is the official Auto
+   * integration. The service read is authoritative; a log-only fallback keeps
+   * the deferral active when the service is present but its projection is not
+   * ready yet.
+   * @param session - the requesting session.
+   * @returns true when the official Auto reviewer owns this session's approvals.
+   */
+  private isAutoPermissionPreset(session: Session): boolean {
+    const presets = (this.ctx as Context & {
+      get(name: 'permissionPresets'): PermissionPresetReader | undefined
+    }).get('permissionPresets')
+    if (presets !== undefined) {
+      try {
+        return presets.current(session) === 'auto'
+      } catch {
+        // Projection may not be ready during startup; fall through to the log.
+      }
+    }
+    return lastPermissionPreset(session) === 'auto'
   }
 
   /**
@@ -680,6 +815,252 @@ export class AutoReviewRuntime {
     return { outcome, receipt }
   }
 
+  /**
+   * The `tools/pre-execute` supervision gate (opt-in). It wraps the whole
+   * pre-execute chain, lets the host's own decision stand, and only acts on a
+   * call the host would otherwise ALLOW without an approval request:
+   *
+   * - `never` policy → deterministic veto;
+   * - `ai` policy → reviewer verdict, veto-only;
+   * - `human` policy → untouched.
+   *
+   * A base `ask`, `deny` or `cancel` is returned unchanged: supervision can
+   * tighten a grant, never loosen one. The reviewer child is registered before
+   * its own tools run, so this listener and the answerer both skip it.
+   * @param exec - the pending tool execution.
+   * @param next - the rest of the pre-execute waterfall.
+   * @returns the (possibly vetoed) pre-execute decision.
+   */
+  async supervise(exec: ToolExecution, next: () => Promise<PreToolDecision>): Promise<PreToolDecision> {
+    if (!this.config.guardAutoAllowed || this.disposed) return next()
+    const agent = exec.agent
+    if (agent === undefined || this.reviewerSessions.has(agent.id)) return next()
+    const session = agent.session
+    const memory = this.memoryFor(session)
+    const enabled = effectiveAutoReviewState(sessionEvents(session)) ?? memory.enabledOverride ?? this.config.enableByDefault
+    if (!enabled) return next()
+    if (this.isAutoPermissionPreset(session)) return next()
+    const request: ApprovalRequest = {
+      agent,
+      toolName: exec.name,
+      ...(exec.callId === undefined ? {} : { callId: exec.callId }),
+      ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+    }
+    const resolved = this.policyForSupervision(request, exec.arguments)
+    if (resolved.policy === 'human') return next()
+    const base = await next()
+    if (base.kind !== 'allow') return base
+    if (resolved.policy === 'never') return this.supervisionNever(exec, request, resolved.source)
+    return this.superviseAi(exec, request, memory, base)
+  }
+
+  /** Resolve the policy for a started call, using its parsed arguments directly. */
+  private policyForSupervision(request: ApprovalRequest, argumentsValue: unknown): ResolvedPolicy {
+    const needsArguments = this.config.riskRules.some(rule => rule.field === 'arguments')
+    let argumentsText: string | undefined
+    if (needsArguments && argumentsValue !== undefined) {
+      try {
+        argumentsText = JSON.stringify(sanitizeArguments(argumentsValue), undefined, 2)
+      } catch {
+        argumentsText = undefined
+      }
+    }
+    return policyFor(this.config, request, argumentsText)
+  }
+
+  /** Deterministically veto a base-allowed call whose policy is `never`. */
+  private supervisionNever(exec: ToolExecution, request: ApprovalRequest, source: string): PreToolDecision {
+    const session = request.agent.session
+    const memory = this.memoryFor(session)
+    const rejectionId = newRejectionId()
+    const reason = truncate(source, this.config.reasonMaxChars)
+    let auditOk = this.auditMayAppend()
+    if (auditOk) {
+      const result = this.appendAuditRecord(session, 'rejection', {
+        rejectionId,
+        toolName: exec.name,
+        ...(exec.callId === undefined ? {} : { callId: exec.callId }),
+        reason,
+        outcome: 'rejected',
+      })
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
+      memory.rejections += 1
+      if (memory.tally !== undefined) memory.tally.rejections += 1
+    }
+    const text = auditOk
+      ? neverResultText(rejectionId, exec.name, reason)
+      : plainNeverResultText(exec.name, reason)
+    this.recordFeedback(session.id, exec.callId, `${text}\n${this.config.denyGuidance}`)
+    return { kind: 'deny', reason: text }
+  }
+
+  /** Run the reviewer for a base-allowed `ai`-policy call and apply its veto. */
+  private async superviseAi(
+    exec: ToolExecution,
+    request: ApprovalRequest,
+    memory: SessionMemory,
+    base: PreToolDecision,
+  ): Promise<PreToolDecision> {
+    const session = request.agent.session
+    if (this.verdictsInOpenTurn(session, memory) >= this.config.maxReviewsPerTurn
+      || this.failuresInOpenTurn(session, memory) >= this.config.maxFailuresPerTurn) {
+      return this.supervisionFallback(exec, request, base, {
+        fallback: 'unavailable',
+        error: 'auto-review supervision budget exhausted',
+      }, 0)
+    }
+    const circuit = this.circuitFor(session, memory)
+    if (circuit !== undefined) {
+      return this.supervisionFallback(exec, request, base, {
+        fallback: 'unavailable',
+        error: `auto-review rejection circuit open (${circuit.trip.kind}: ${circuit.trip.count})`,
+      }, 0)
+    }
+    const started = Date.now()
+    const overrideId = this.activeOverrideFor(session, memory, exec.name, started)
+    const override = overrideId === undefined ? undefined : { reviewId: overrideId, toolName: exec.name }
+    const cacheKey = override === undefined ? this.supervisionCacheKey(exec) : undefined
+    let resolution: ReviewResolution
+    let cached = false
+    if (cacheKey !== undefined) {
+      const hit = this.supervisionCache.get(cacheKey, started)
+      if (hit !== undefined) {
+        resolution = { ...hit }
+        cached = true
+      } else {
+        resolution = await runReview(
+          this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions,
+          override, this.reviewerPreset, 'supervision',
+        )
+        if (!isReviewFailure(resolution)) {
+          this.supervisionCache.set(cacheKey, {
+            decision: resolution.decision,
+            reason: resolution.reason,
+            ...(resolution.riskLevel === undefined ? {} : { riskLevel: resolution.riskLevel }),
+            ...(resolution.reviewerPath === undefined ? {} : { reviewerPath: resolution.reviewerPath }),
+            ...(resolution.reviewerProvider === undefined ? {} : { reviewerProvider: resolution.reviewerProvider }),
+          }, started)
+        }
+      }
+    } else {
+      resolution = await runReview(
+        this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions,
+        override, this.reviewerPreset, 'supervision',
+      )
+    }
+    const durationMs = Date.now() - started
+    if (this.disposed) return { kind: 'deny', reason: 'auto-review supervision aborted: plugin disposed.' }
+    if (isReviewFailure(resolution)) {
+      return this.supervisionFallback(exec, request, base, resolution, durationMs)
+    }
+    const reviewId = newVerdictId()
+    const reviewerPath: ReviewerPath = resolution.reviewerPath ?? 'inline'
+    const reviewerProvider = this.reviewerProviderName(reviewerPath, resolution.reviewerProvider)
+    const riskOverride = resolution.decision === 'allow'
+      && resolution.riskLevel !== undefined
+      && riskExceeds(resolution.riskLevel, this.config.riskPolicy.maxAutoAllow)
+    const veto = resolution.decision === 'deny' || riskOverride
+    const reason = riskOverride
+      ? `${resolution.reason} (risk ${resolution.riskLevel} exceeds the configured maxAutoAllow ${this.config.riskPolicy.maxAutoAllow}; the supervision layer vetoed the allow)`
+      : resolution.reason
+    const eventData = {
+      reviewId,
+      mode: 'supervision',
+      toolName: exec.name,
+      ...(exec.callId === undefined ? {} : { callId: exec.callId }),
+      provider: reviewerProvider,
+      ...(resolution.model === undefined ? {} : { model: resolution.model }),
+      ...(resolution.reviewerSessionId === undefined ? {} : { reviewerSessionId: resolution.reviewerSessionId }),
+      reviewerPath,
+      durationMs,
+      decision: resolution.decision,
+      reason,
+      ...(resolution.riskLevel === undefined ? {} : { riskLevel: resolution.riskLevel }),
+      ...(veto ? { outcome: 'rejected' } : {}),
+      ...(riskOverride ? { escalation: 'risk-policy' } : {}),
+      ...(cached ? { cached: true } : {}),
+    }
+    let auditOk = this.auditMayAppend()
+    if (auditOk) {
+      const result = this.appendAuditRecord(session, 'verdict', eventData)
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
+      this.recordVerdictMemory(memory, { id: String(reviewId), toolName: exec.name, denial: veto, mode: 'supervision' })
+    }
+    if (!veto) return base
+    const text = auditOk
+      ? denyResultText(reviewId, exec.name, reason)
+      : plainDenyResultText(exec.name, reason)
+    this.recordFeedback(session.id, exec.callId, `${text}\n${this.config.denyGuidance}`)
+    this.checkCircuit(request)
+    return { kind: 'deny', reason: text }
+  }
+
+  /** Apply the configured supervision fallback to a failed/unavailable review. */
+  private supervisionFallback(
+    exec: ToolExecution,
+    request: ApprovalRequest,
+    base: PreToolDecision,
+    failure: ReviewFailure,
+    durationMs: number,
+  ): PreToolDecision {
+    if (failure.fallback === 'cancelled') return base
+    const session = request.agent.session
+    const memory = this.memoryFor(session)
+    const reviewId = newVerdictId()
+    const reviewerPath = failure.reviewerPath
+    const provider = reviewerPath === undefined
+      ? 'auto-review:supervision'
+      : this.reviewerProviderName(reviewerPath, failure.reviewerProvider)
+    const veto = this.config.guardFallbackPolicy === 'deny'
+    const eventData = {
+      reviewId,
+      mode: 'supervision',
+      toolName: exec.name,
+      ...(exec.callId === undefined ? {} : { callId: exec.callId }),
+      provider,
+      ...(failure.model === undefined ? {} : { model: failure.model }),
+      ...(failure.reviewerSessionId === undefined ? {} : { reviewerSessionId: failure.reviewerSessionId }),
+      ...(reviewerPath === undefined ? {} : { reviewerPath }),
+      durationMs,
+      fallback: failure.fallback,
+      error: failure.error,
+      ...(veto ? { outcome: 'rejected' } : {}),
+    }
+    let auditOk = this.auditMayAppend()
+    if (auditOk) {
+      const result = this.appendAuditRecord(session, 'verdict', eventData)
+      auditOk = this.probeAuditResult(result)
+    }
+    if (!auditOk) {
+      memory.failures += 1
+      if (memory.tally !== undefined) memory.tally.fallbacks += 1
+    }
+    if (!veto) return base
+    const text = auditOk
+      ? fallbackResultText(reviewId, failure.fallback, truncate(failure.error, this.config.reasonMaxChars))
+      : plainFallbackResultText(failure.fallback, truncate(failure.error, this.config.reasonMaxChars))
+    this.recordFeedback(session.id, exec.callId, `${text}\n${this.config.denyGuidance}`)
+    return { kind: 'deny', reason: text }
+  }
+
+  /** Cache key for a supervision verdict, or undefined when it is not replayable. */
+  private supervisionCacheKey(exec: ToolExecution): string | undefined {
+    if (this.config.verdictCacheTtlMs <= 0) return undefined
+    if (this.config.contextBudget.turns > 0) return undefined
+    if (exec.arguments === undefined) return undefined
+    let raw: string | undefined
+    try {
+      raw = JSON.stringify(exec.arguments)
+    } catch {
+      return undefined
+    }
+    return fingerprint(exec.name, raw, exec.agent?.session.header.cwd ?? '')
+  }
+
   /** 回执由调用方持有，嵌套 trip 也必须与内部熔断状态隔离。 */
   private circuitSnapshot(circuit: SessionEventMap['autoReview/circuit']): SessionEventMap['autoReview/circuit'] {
     return { ...circuit, trip: { ...circuit.trip } }
@@ -699,6 +1080,17 @@ export class AutoReviewRuntime {
     if (!enabled) {
       if (receipt !== undefined) {
         receipt.reason = 'session-disabled'
+      }
+      return next()
+    }
+    // The official Auto permission preset already reviewed this call before
+    // surfacing its denial as an approval ask. Claiming that ask would let
+    // this plugin turn the official reviewer's deny into an allow, so defer:
+    // the built-in Auto (and the human chain it escalates to) owns the
+    // decision. The service is optional on host lines that have no Auto preset.
+    if (this.isAutoPermissionPreset(session)) {
+      if (receipt !== undefined) {
+        receipt.reason = 'auto-preset'
       }
       return next()
     }
@@ -800,7 +1192,7 @@ export class AutoReviewRuntime {
     const text = auditOk
       ? neverResultText(rejectionId, request.toolName, reason)
       : plainNeverResultText(request.toolName, reason)
-    this.recordFeedback(request.callId, `${text}\n${this.config.denyGuidance}`)
+    this.recordFeedback(request.agent.session.id, request.callId, `${text}\n${this.config.denyGuidance}`)
     return Promise.resolve<ApprovalOutcome>('rejected')
   }
 
@@ -842,6 +1234,20 @@ export class AutoReviewRuntime {
    * @param override - a pending human one-shot override, when one applies.
    * @returns the closed approval outcome.
    */
+  /**
+   * The request handed to the reviewer: the caller's own signal combined with
+   * this mount's disposal signal. Delegation paths keep the original request
+   * so unloading the plugin never cancels a human answerer's pending prompt.
+   * @param request - the pending approval request.
+   * @returns a shallow copy carrying the combined signal.
+   */
+  private reviewerRequest(request: ApprovalRequest): ApprovalRequest {
+    const signal = request.signal === undefined
+      ? this.disposal.signal
+      : AbortSignal.any([request.signal, this.disposal.signal])
+    return { ...request, signal }
+  }
+
   private async review(
     request: ApprovalRequest,
     approvalId: ApprovalRequestId,
@@ -849,6 +1255,7 @@ export class AutoReviewRuntime {
     override?: OverrideContext,
     receipt?: ReviewReceipt,
   ): Promise<ApprovalOutcome> {
+    if (this.disposed) return 'rejected'
     const started = Date.now()
     const cacheKey = this.fingerprintFor(request)
     let resolution: ReviewResolution
@@ -859,7 +1266,7 @@ export class AutoReviewRuntime {
         resolution = { ...hit }
         cached = true
       } else {
-        resolution = await runReview(this.ctx, this.config, request, this.reviewerSessions, override, this.reviewerPreset)
+        resolution = await runReview(this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions, override, this.reviewerPreset)
         if (!isReviewFailure(resolution)) {
           this.cache.set(cacheKey, {
             decision: resolution.decision,
@@ -871,9 +1278,10 @@ export class AutoReviewRuntime {
         }
       }
     } else {
-      resolution = await runReview(this.ctx, this.config, request, this.reviewerSessions, override, this.reviewerPreset)
+      resolution = await runReview(this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions, override, this.reviewerPreset)
     }
     const durationMs = Date.now() - started
+    if (this.disposed) return 'rejected'
     if (isReviewFailure(resolution)) {
       return this.finish(request, approvalId, resolution, next, durationMs, receipt)
     }
@@ -952,7 +1360,7 @@ export class AutoReviewRuntime {
     // same shape as a `delegate` fallback.
     if (outcome === undefined) return next()
     if (resolution.decision === 'deny') {
-      this.recordDenyReason(request.callId, request.toolName, reviewId, resolution.reason)
+      this.recordDenyReason(request.agent.session.id, request.callId, request.toolName, reviewId, resolution.reason)
       const circuitTriggered = this.checkCircuit(request)
       if (receipt !== undefined) {
         const circuit = this.circuitFor(request.agent.session, this.memoryFor(request.agent.session))
@@ -968,6 +1376,7 @@ export class AutoReviewRuntime {
       // The reviewer allowed, but the risk policy denied: feed the override
       // back to the model and count it toward the rejection circuit breaker.
       this.recordDenyReason(
+        request.agent.session.id,
         request.callId,
         request.toolName,
         reviewId,
@@ -1001,6 +1410,7 @@ export class AutoReviewRuntime {
     durationMs = 0,
     receipt?: ReviewReceipt,
   ): Promise<ApprovalOutcome> {
+    if (this.disposed) return Promise.resolve('rejected')
     const outcome = this.fallbackOutcome(failure)
     const reviewerPath: ReviewerPath = failure.reviewerPath ?? 'inline'
     const reviewerProvider = this.reviewerProviderName(reviewerPath, failure.reviewerProvider)
@@ -1055,7 +1465,7 @@ export class AutoReviewRuntime {
       // agent learns WHY it was rejected (and that the reviewer failed)
       // instead of retrying the same escalation blindly.
       if (outcome === 'rejected') {
-        this.recordFallbackFeedback(request.callId, reviewId, failure.fallback, failure.error)
+        this.recordFallbackFeedback(request.agent.session.id, request.callId, reviewId, failure.fallback, failure.error)
       }
     }
     if (outcome === undefined) return next()
@@ -1098,7 +1508,7 @@ export class AutoReviewRuntime {
     const text = this.auditMayAppend()
       ? circuitResultText(circuit.circuitId, request.toolName, explanation)
       : plainCircuitResultText(request.toolName, explanation)
-    this.recordFeedback(request.callId, text)
+    this.recordFeedback(request.agent.session.id, request.callId, text)
     return Promise.resolve<ApprovalOutcome>('rejected')
   }
 
@@ -1169,13 +1579,13 @@ export class AutoReviewRuntime {
    * post-execute cannot grow the map. Same call id twice is last-wins (a
    * retried approval replaces its own pending feedback).
    */
-  private recordFeedback(callId: CallId | undefined, text: string): void {
+  private recordFeedback(sessionId: SessionId, callId: CallId | undefined, text: string): void {
     if (callId === undefined) return
     const now = Date.now()
     for (const [key, entry] of this.feedback) {
       if (now - entry.at > FEEDBACK_TTL_MS) this.feedback.delete(key)
     }
-    this.feedback.set(callId, { text, at: now })
+    this.feedback.set(feedbackKey(sessionId, callId), { text, at: now })
   }
 
   /**
@@ -1189,6 +1599,7 @@ export class AutoReviewRuntime {
    * @param reason - the reviewer's reason.
    */
   private recordDenyReason(
+    sessionId: SessionId,
     callId: CallId | undefined,
     toolName: string,
     reviewId: AutoReviewVerdictId,
@@ -1197,7 +1608,7 @@ export class AutoReviewRuntime {
     const text = this.auditMayAppend()
       ? denyResultText(reviewId, toolName, reason)
       : plainDenyResultText(toolName, reason)
-    this.recordFeedback(callId, `${text}\n${this.config.denyGuidance}`)
+    this.recordFeedback(sessionId, callId, `${text}\n${this.config.denyGuidance}`)
   }
 
   /**
@@ -1208,6 +1619,7 @@ export class AutoReviewRuntime {
    * @param error - the failure detail.
    */
   private recordFallbackFeedback(
+    sessionId: SessionId,
     callId: CallId | undefined,
     reviewId: AutoReviewVerdictId,
     fallback: AutoReviewFallback,
@@ -1216,7 +1628,7 @@ export class AutoReviewRuntime {
     const text = this.auditMayAppend()
       ? fallbackResultText(reviewId, fallback, truncate(error, this.config.reasonMaxChars))
       : plainFallbackResultText(fallback, truncate(error, this.config.reasonMaxChars))
-    this.recordFeedback(callId, text)
+    this.recordFeedback(sessionId, callId, text)
   }
 
   /**
@@ -1230,9 +1642,18 @@ export class AutoReviewRuntime {
     result: Readonly<ToolExecutionResult>,
     next: () => Promise<PostToolDecision>,
   ): Promise<PostToolDecision> {
-    const entry = this.feedback.get(exec.callId)
+    const sessionId = exec.agent?.session.id
+    if (sessionId === undefined) return next()
+    // A reviewer child's own read/glob/grep results are evidence for the
+    // reviewer, but they must pass through the same best-effort redaction as
+    // the parent transcript before they reach its model or session log.
+    if (this.reviewerSessions.has(sessionId)) {
+      return next().then(decision => redactReviewerDecision(decision, result))
+    }
+    const key = feedbackKey(sessionId, exec.callId)
+    const entry = this.feedback.get(key)
     if (entry === undefined) return next()
-    this.feedback.delete(exec.callId)
+    this.feedback.delete(key)
     // Only the denial result exists for this call (the tool never executed);
     // a non-error result means the chain evolved past us — leave it alone.
     if (!result.isError) return next()
@@ -1279,7 +1700,12 @@ export class AutoReviewRuntime {
       }
       // A bundled preset that cannot be mounted by the configured provider:
       // planReview falls through to the tool-less call, so report inline.
-      return { path: 'inline', degraded: true }
+      const bundledError = this.reviewerPreset?.state === 'failed' ? this.reviewerPreset.error : undefined
+      return {
+        path: 'inline',
+        degraded: true,
+        ...bundledError === undefined ? {} : { detail: `bundled reviewer preset could not mount: ${bundledError}` },
+      }
     }
     if (typeof seam.start === 'function') return { path: 'legacy-child', degraded: false }
     return { path: 'inline', degraded: false }
@@ -1327,6 +1753,8 @@ export class AutoReviewRuntime {
             this.config.reviewerBackend === 'phocinae' ? this.config.phocinae.model : this.config.reviewerModel,
           ),
           t.reviewerPathLine(reviewer.path, reviewer.degraded, reviewer.preset, reviewer.detail),
+          ...this.isAutoPermissionPreset(session) ? [t.autoPresetLine] : [],
+          t.supervisionLine(this.config.guardAutoAllowed, this.config.guardFallbackPolicy),
           t.verdictsLine(verdictsUsed, this.config.maxReviewsPerTurn),
           t.failuresLine(failuresUsed, this.config.maxFailuresPerTurn),
           ...circuit === undefined ? [] : [t.circuitLine(circuit.trip.kind, circuit.trip.count, circuit.action)],
@@ -1442,6 +1870,7 @@ export class AutoReviewRuntime {
   /** Clear every pending circuit-breaker abort-turn timer; called by the plugin fiber's teardown effect. */
   dispose(): void {
     this.disposed = true
+    this.disposal.abort(new Error('auto-review runtime disposed'))
     for (const timer of this.pendingAborts) clearTimeout(timer)
     this.pendingAborts.clear()
   }
@@ -1508,6 +1937,11 @@ export function apply(ctx: Context, config: Config): void {
   // open) still delegates with `next()` to the same chain.
   ctx.on('approval/request', (request, next) => runtime.answer(request, next), { prepend: true })
   ctx.on('tools/post-execute', (exec, result, next) => runtime.injectDenyReason(exec, result, next))
+  // Optional preventive supervision. Only a base `allow` is reviewed; the
+  // listener wraps the chain and returns every non-allow decision unchanged.
+  if (resolved.guardAutoAllowed) {
+    ctx.on('tools/pre-execute', (exec, next) => runtime.supervise(exec, next), { prepend: true })
+  }
   // `prepend: true` puts the firewall OUTSIDE every pre-step listener already
   // registered, so it sees the final message list and removes injected
   // context whoever added it — the loop's own runtime-context snapshot
@@ -1519,11 +1953,20 @@ export function apply(ctx: Context, config: Config): void {
     input: { hint: 'on|off|status|approve [n]' },
     handler: invocation => runtime.command(invocation),
   })
-  if (ctx.get('sessionProjections') !== undefined) {
-    ctx.inject(['sessionProjections'], scope => scope.sessionProjections.register(
+  // This bundle ships its own `plugins.row.config` page for the five volatile
+  // fields; suppress the Settings service's auto-generated page for the same
+  // row so there is exactly one editor. Optional: hosts without `settings`
+  // still load the rest of the plugin.
+  ctx.inject(['settings'], (scope) => {
+    scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
+  })
+  // Always wait for the optional capability: a service that activates just
+  // after this plugin would otherwise be skipped by an early `ctx.get` probe.
+  ctx.inject(['sessionProjections'], async (scope) => {
+    await scope.sessionProjections.register(
       makeAutoReviewProjection(resolved.enableByDefault, state => runtime.livePanelView(state)),
-    ))
-  }
+    )
+  })
 }
 
 /**
@@ -1563,8 +2006,8 @@ function warnWhenReviewerDegraded(ctx: Context, config: ResolvedConfig, preset: 
         if (state !== 'registered') {
           warned = true
           ctx.logger.warn(
-            'auto-review: the host exposes subagents.startActivation but the bundled read-only reviewer preset could not be '
-            + `registered (${state}${preset.error === undefined ? '' : `: ${preset.error}`}), so every review runs inline `
+            'auto-review: the host exposes subagents.startActivation but the bundled read-only reviewer preset is not '
+            + `usable (${state}${preset.error === undefined ? '' : `: ${preset.error}`}), so every review runs inline `
             + 'without tools and cannot read the workspace. Provide the host agentPresets service and a preset-capable '
             + 'subagent provider (spawn), or set reviewerPreset/reviewerProvider explicitly.',
           )

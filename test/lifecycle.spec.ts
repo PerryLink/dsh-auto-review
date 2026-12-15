@@ -17,11 +17,12 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it } from 'vitest'
 import * as plugin from '../src/index.ts'
 import { dispatchApproval, makeAgent } from './harness.ts'
-import { createLiveSession } from './session-helpers.ts'
+import { createLiveSession, TestSessionDataService } from './session-helpers.ts'
 
 /** Mount the plugin over real session/approval/commands services and faked heavyweight injects. */
 async function mountWithRealCommands() {
   const ctx = new Context()
+  await ctx.plugin(TestSessionDataService)
   await ctx.plugin(SessionStore)
   const session = createLiveSession(ctx, SessionId('lifecycle-session'))
   // The alpha.4 ApprovalService injects `sessionProjections`; without the registry

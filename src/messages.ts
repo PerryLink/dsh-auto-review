@@ -17,6 +17,8 @@ export interface Messages {
   readonly statusLine: (enabled: boolean) => string
   readonly reviewerLine: (backend: 'agent' | 'phocinae', model: string | undefined) => string
   readonly reviewerPathLine: (path: string, degraded: boolean, preset?: string, detail?: string) => string
+  readonly autoPresetLine: string
+  readonly supervisionLine: (enabled: boolean, fallback: 'deny' | 'allow') => string
   readonly verdictsLine: (used: number, max: number) => string
   readonly failuresLine: (used: number, max: number) => string
   readonly circuitLine: (kind: string, count: number, action: string) => string
@@ -46,6 +48,8 @@ const EN: Messages = {
       : 'degraded: false'
     return `Reviewer path: ${path}${label}; ${verdict}.`
   },
+  autoPresetLine: 'Permission preset: auto — the official Auto review owns these approval asks; dsh-auto-review defers instead of reviewing them again.',
+  supervisionLine: (enabled, fallback) => `Pre-execute supervision: ${enabled ? 'on' : 'off'}${enabled ? ` (failure fallback: ${fallback})` : ''}.`,
   verdictsLine: (used, max) => `AI verdicts this turn: ${used}/${max}`,
   failuresLine: (used, max) => `Reviewer failures this turn: ${used}/${max}`,
   circuitLine: (kind, count, action) => `Rejection circuit breaker tripped (${kind}: ${count} denials); later requests in this turn follow "${action}".`,
@@ -83,6 +87,8 @@ const ZH: Messages = {
       : 'degraded: false'
     return `审查路径：${path}${label}；${verdict}。`
   },
+  autoPresetLine: '权限预设：auto —— 这些审批请求由官方 Auto 审查接管；dsh-auto-review 直接委派，不再二次审查。',
+  supervisionLine: (enabled, fallback) => `预执行监督：${enabled ? '开启' : '关闭'}${enabled ? `（失败回退：${fallback === 'deny' ? '拒绝' : '放行'}）` : ''}。`,
   verdictsLine: (used, max) => `本回合 AI 裁决数：${used}/${max}`,
   failuresLine: (used, max) => `本回合审查失败数：${used}/${max}`,
   circuitLine: (kind, count, action) => `拒绝熔断器已触发（${kind}：${count} 次拒绝）；本回合后续请求按 "${action}" 处理。`,

@@ -6,13 +6,13 @@
 
 # dsh-auto-review
 
-Current version `0.15.13`.
+Current version `0.16.0`.
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
 Second-model AI approval for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent reads the evidence and returns a verdict with a reason, fail-closed by default. On DSH 0.2.1+ the plugin registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and say so in `/auto-review status` (`degraded: true`).
 
-Last verified on DeepSeek Harness `dsh-v0.3.0-rc.1` (2026-12-12).
+Checked against DeepSeek Harness `dsh-v0.3.0-rc.2` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-15); a live-provider reviewer call is not exercised.
 
 [Install](#three-step-setup) · [Configuration](#configuration) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -20,7 +20,7 @@ Last verified on DeepSeek Harness `dsh-v0.3.0-rc.1` (2026-12-12).
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibility)
 [![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933?style=flat-square&labelColor=2B3245)](#compatibility)
+[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#compatibility)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
@@ -65,11 +65,13 @@ When an action crosses the sandbox boundary, `dsh-auto-review` hands the approva
 
    The git channel's isolated `prepare` build needs the `allowBuilds` keys the `dsh` CLI prints for `dsh-auto-review`; when `dsh plugin add` stops at `ERR_PNPM_IGNORED_BUILDS` for `koffi` / `node-pty` (pulled in by the eval harness), run `pnpm approve-builds` to approve those build scripts.
 
+   > **Row id migration (Unreleased):** the bundle row is now `dsh-auto-review` (it was `auto-review`) so it cannot collide with the official Auto plugin's row. Update any profile patch or id-targeted override that still names `auto-review`; the `/auto-review` command and the plugin's service name are unchanged. The optional invariant row is `dsh-auto-review-invariant`.
+
 2. **Minimal config** (works with the defaults; the shipped patch AI-reviews `bash`, `write`, `pwsh` and `powershell`):
 
    ```yaml
    - insert:
-       - id: auto-review
+       - id: dsh-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -97,7 +99,7 @@ When an action crosses the sandbox boundary, `dsh-auto-review` hands the approva
 3. **Verify it mounts**:
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
    ```
 
    ```
@@ -205,15 +207,18 @@ No recent denial #2 in this session (0 recorded).
         → approval/decided (session events, log-only, invariant-checked)
 ```
 
-**Composition order.** The answerer runs at its registration position in the waterfall: if a human UI answerer is composed BEFORE the `auto-review` row, humans answer first and the reviewer only sees what is delegated downstream. Verify with `dsh --profile <name> --dump-config` and place the `auto-review` row before your human answerer rows when you want ai-policy tools routed to the reviewer first.
+**Composition order.** The answerer registers on the `approval/request` waterfall with `prepend: true`, so the `dsh-auto-review` row's position in the profile does not by itself put a human answerer ahead of it. Cordis 4.2 has no global priority: a listener registered later with `prepend` can still wrap outside this one, and a listener that has already started is not cancelled by a later unload. Verify the actual order with `dsh --profile <name> --dump-config`. The bundle row id is `dsh-auto-review` (the official Auto plugin's row is `auto-review`); the `/auto-review` command is unchanged.
 
 ## Tools & surfaces
 
 | Surface | Kind | Notes |
 |---|---|---|
-| `auto-review` | answerer | `approval/request` waterfall answerer — claims `ai`-policy requests, delegates the rest via `next()` |
+| `dsh-auto-review` | bundle row / answerer | `approval/request` waterfall answerer — claims `ai`-policy requests, delegates the rest via `next()`; the row id is unique against the official Auto row |
 | `/auto-review` | command | `on\|off\|status\|approve [n]` — durable per-session override, budgets, and cumulative statistics |
 | deny-reason injection | listener | `tools/post-execute` — verdict / fallback / `never` reasons fed back to the denied tool result |
+| `tools/pre-execute` | listener (opt-in) | Preventive supervision (`guardAutoAllowed`): base-allowed calls are veto-reviewed; a downstream `ask`/`deny` is returned unchanged |
+| `plugins.row.config` | client | Settings page for the five volatile fields, keyed `dsh-auto-review#dsh-auto-review` |
+| `conversation.hero.options` | client | Compact on/off switch on a blank session |
 | `autoReview` | session projection | Folded from the log-only `autoReview/*` events |
 | Web review panel | client | Session-header action: switch, budgets, statistics, recent verdicts, one-shot approve |
 | `dsh-eval` | CLI | YAML-driven agent evaluation engine (`bin/dsh-eval.mjs`) |
@@ -236,6 +241,8 @@ How it is wired:
 - The host registers an `autoReview` **session projection** (folded from the log-only `autoReview/*` events) and serves it through the session-projection channel.
 - The browser half is a **client module** (auto-discovered from the `dsh.client` declaration) registered on the `conversation.session.header.actions` seat.
 - No extra patch rows are needed: the panel loads whenever the plugin is installed in a profile whose web build provides the session-projection capability (the web profile does). Without that capability the panel reports itself unavailable; the answerer is unaffected.
+
+The browser half also registers a Plugins row configuration page (`plugins.row.config`, key `dsh-auto-review#dsh-auto-review`) for the five live fields — default-on, reviewer engine, model, model provider and preset — and a blank-session hero switch (`conversation.hero.options`). The settings page writes the profile override through the host Settings service and the next review reads it live; the host's auto-generated page for the row is suppressed so there is one editor.
 
 The panel reads only whole projection values — it never receives the raw session event stream.
 
@@ -374,10 +381,12 @@ Most-used keys:
 | `reviewerBackend` | `agent` | Reviewer engine: `agent` (the generative reviewer) or `phocinae` (the local non-generative decision service). Unset infers it from `reviewerModel`: a `Phocinae…` id selects `phocinae` |
 | `phocinae.minConfidence` | `0.45` | Calibrated-confidence floor for an `allow`; an unsure allow resolves through `fallbackPolicy` instead of granting |
 | `fallbackPolicy` | `rejected` | Reviewer failure: `rejected` (fail closed) / `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | Opt-in pre-execute supervision: a call the host would otherwise allow is mirrored through the reviewer as a veto-only check — `ai` is reviewed, `never` is deterministically denied, `human` is untouched. It never loosens an `ask`/`deny` |
+| `guardFallbackPolicy` | `deny` | Supervision fallback when the reviewer fails, the budget is exhausted, or the circuit is open: `deny` (fail closed) / `allow` (leave the host's allow in place). Separate from `fallbackPolicy` |
 | `reviewerTimeoutMs` | `60000` | Verdict deadline; on expiry the fallback policy applies |
 
 <details>
-<summary>Full configuration table (34 keys)</summary>
+<summary>Full configuration table (36 keys)</summary>
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -400,6 +409,8 @@ Most-used keys:
 | `reviewerTimeoutMs` | `60000` | Verdict deadline; on expiry the fallback policy applies |
 | `reviewerTools` | `[read, glob, grep]` | Tool allow-list on the legacy `start` seam (must be non-empty); the activation path is scoped by an Agent Preset, and the bundled `auto-review-reader` is fixed to `read`/`glob`/`grep` — set an explicit `reviewerPreset` for a different surface |
 | `fallbackPolicy` | `rejected` | Reviewer failure: `rejected` (fail closed) / `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | Opt-in pre-execute supervision: a call the host would otherwise allow is mirrored through the reviewer as a veto-only check — `ai` is reviewed, `never` is deterministically denied, `human` is untouched. It never loosens an `ask`/`deny` |
+| `guardFallbackPolicy` | `deny` | Supervision fallback when the reviewer fails, the budget is exhausted, or the circuit is open: `deny` (fail closed) / `allow` (leave the host's allow in place). Separate from `fallbackPolicy` |
 | `denyPolicy` | `reject` | A reviewer deny verdict: `reject` (final rejection, the default) / `ask` (continue to the human approval chain; the verdict is still audited, without an `outcome`, and no deny-reason feedback is injected) |
 | `maxReviewsPerTurn` | `10` | Real AI-verdict budget per open turn; beyond it, requests delegate |
 | `maxFailuresPerTurn` | `10` | Reviewer-failure budget per open turn (defaults to `maxReviewsPerTurn`) |
@@ -446,7 +457,7 @@ Example (annotated full form: `fixtures/config/config-full.yaml`):
 
 ```yaml
 - insert:
-    - id: auto-review
+    - id: dsh-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -465,12 +476,12 @@ Example (annotated full form: `fixtures/config/config-full.yaml`):
 
 ### Where the config actually comes from
 
-**`~/.dsh/settings.yaml` is NOT a config source for this plugin.** An `auto-review:` block there has no effect and produces no warning: like every DSH function plugin, `dsh-auto-review` receives its `Config` from the row the loader mounts it with — the profile's cordis patch layer. (Some other DSH plugins additionally read the settings service, so the inconsistency is easy to trip over, and the symptom is indistinguishable from the reviewer simply denying.)
+**`~/.dsh/settings.yaml` is not a static config source for this plugin, but the five live fields go through the host Settings service.** An `auto-review:` block in the old `~/.dsh/settings.yaml` still has no effect and produces no warning: the static `Config` comes from the row the loader mounts it with — the profile's cordis patch layer. `enableByDefault`, `reviewerBackend`, `reviewerModel`, `reviewerModelProvider` and `reviewerPreset` are volatile and editable live from the Plugins row settings page; that page writes field overrides into the profile through the host Settings service and the next review reads them immediately. All other fields still belong in the row/patch.
 
 Put the configuration in your profile's `cordis.patch.yml`. An **id-targeted override replaces the whole config row**, so restate every key you need — dropping `toolsPolicy` silently returns `bash`/`write` to the schema default `human` and the reviewer stops running at all:
 
 ```yaml
-- id: auto-review
+- id: dsh-auto-review
   config:
     toolsPolicy:
       overrides: { bash: ai, write: ai }
@@ -482,7 +493,7 @@ Put the configuration in your profile's `cordis.patch.yml`. An **id-targeted ove
 <details>
 <summary>Where does the config go? Why does an <code>auto-review:</code> block in <code>~/.dsh/settings.yaml</code> do nothing?</summary>
 
-`~/.dsh/settings.yaml` is not a config source for this plugin — a block there has no effect and produces no warning. Like every DSH function plugin, `dsh-auto-review` receives its `Config` from the profile's cordis patch layer (`cordis.patch.yml`). Mind that an id-targeted override replaces the whole row: dropping `toolsPolicy` returns `bash`/`write` to the default `human` and the reviewer stops running — restate every key you need.
+The static config still comes from the profile's cordis patch layer (`cordis.patch.yml`); an `auto-review:` block in the old `~/.dsh/settings.yaml` has no effect and no warning. The five volatile fields are editable live on the Plugins row settings page (the host Settings service writes profile overrides); all other fields belong in the row/patch. Mind that an id-targeted override replaces the whole row: dropping `toolsPolicy` returns `bash`/`write` to the default `human` and the reviewer stops running — restate every key you need.
 
 </details>
 
@@ -503,14 +514,14 @@ Yes on a 0.2.1+ host that provides the `agentPresets` service and a preset-capab
 <details>
 <summary>Where is my data stored? Does anything leave the machine?</summary>
 
-The plugin makes no network requests of its own and writes nothing to disk; the report ring buffer is in-memory and bounded. Verdicts and rejections are appended as log-only `autoReview/*` session events (as `autoReview/*` events, or as `plugin:dsh-auto-review/*` records when the host exposes `appendPluginRecord`, which stamps the envelope's `ignorable: true` itself; hosts with neither writer are detected before the first append and degrade to an in-memory mirror, and if the plugin-record writer throws mid-flight that record mirrors in memory while session-log audit latches disabled for the rest of the process). Tool-call arguments, **tool-result text**, and user/agent text in the reviewer prompt are redacted by key name, inline heuristics, and known credential shapes (`sk-…`, GitHub PATs, AWS/Google keys, JWTs, PEM private keys, …) — best-effort, not a secret scanner. The Phocinae backend sends only the (redacted) command text to a loopback endpoint — never the reason, transcript, or workspace path; a remote endpoint requires an explicit `phocinae.allowRemoteEndpoint`.
+The plugin sends no PerryLink telemetry and writes no arbitrary files; it appends verdicts and rejections to the host's session log as log-only `autoReview/*` events (or `plugin:dsh-auto-review/*` records on hosts exposing `appendPluginRecord`; hosts without that writer degrade to an in-memory mirror and marker-free feedback, as described below). Reviewer model calls use the host's LLM/subagent route; if `reviewerModel`/`reviewerModelProvider` select another provider, the reviewer prompt — including the compact transcript and the reviewer's own tool evidence, both best-effort redacted — is sent to that provider. The optional Phocinae backend makes an HTTP request to its configured endpoint (loopback by default; a remote endpoint requires `phocinae.allowRemoteEndpoint`) and sends only the redacted command text. The five live settings are stored by the host Settings service as profile overrides. Tool-call arguments, **tool-result text**, and user/agent text are redacted by key name, inline heuristics, and known credential shapes (`sk-…`, GitHub PATs, AWS/Google keys, JWTs, PEM private keys, …) — best-effort, not a secret scanner. The report ring buffer is in-memory and bounded. See "Security boundaries" for the reviewer's un-confined read surface.
 
 </details>
 
 <details>
 <summary>Does it fight other plugins or the human approval UI over the chain?</summary>
 
-No. The answerer claims only `ai`-policy requests and delegates everything else via `next()` — the human approval flow is never short-circuited; verify the composition order with `dsh --profile <name> --dump-config`. The point-by-point argument is in "Interoperability with other DSH plugins".
+It does not claim requests it does not own. The answerer claims only an enabled session whose resolved policy is `ai`; everything else delegates via `next()`. A claimed `ai` request is settled by the reviewer — that is what the `ai` policy means — so it no longer reaches a human; `human` policy, disabled sessions, budget/circuit exhaustion, the reviewer child's own asks, and the official Auto preset's sessions are not claimed. The answerer registers with `prepend: true`, but Cordis 4.2 has no global priority: a later `prepend` listener can still wrap outside it. Verify the loaded order with `dsh --profile <name> --dump-config`. See "Interoperability".
 
 </details>
 
@@ -525,22 +536,26 @@ The generative reviewer is one read-only subagent per `ai`-policy request (a pre
 
 - **The reviewer is a model.** Its verdicts are advisory policy, not a security kernel; prefer `human`/`never` rules for irreversible operations.
 - **Fail closed.** Every abnormal path (provider missing, capability gaps, start rejection, timeout, non-`completed` stop reason, missing/malformed verdict, audit-correlation failure) resolves through `fallbackPolicy`, default `rejected` — and the rejection feeds an auditable reason back to the model. `allow-once` grants unconditionally; it exists only for unattended deployments whose admin accepts that risk.
-- **Read-only reviewer.** The reviewer's `toolFilter` allow-list (`read`/`glob`/`grep`) cannot write, edit, run bash, fetch the network, or delegate (`maxDepth` = its own depth). Its session log is persisted and auditable.
+- **Read-only reviewer.** The reviewer's `toolFilter` allow-list (`read`/`glob`/`grep`) cannot write, edit, run bash, fetch the network, or delegate (`maxDepth` = its own depth). Its session log is persisted and auditable. Read-only does **not** mean read-confined: see the next bullet.
+- **The reviewer's read surface is not workspace-confined.** The bundled preset and `reviewerTools` expose `read`/`glob`/`grep`; DSH's `tool-fs` does not restrict reading to the workspace, so the reviewer can read files outside it. The plugin redacts the reviewer child's own tool results before they reach its model (in `tools/post-execute`) and redacts verdict reasons before audit/feedback, but those passes are best-effort and the host writes the raw `tool/result` row to the reviewer child's durable session log before post-execute. Do not give AI review a root whose files you cannot show the reviewer model.
 - **Context-isolated reviewer.** The reviewer child's steps are filtered on the documented `agent/pre-step` seam: only its own prompt and its own read-only tool results enter them. Workspace instruction files (`AGENTS.md` / `CLAUDE.md`) and context-injecting plugins are dropped from the step this seam controls. **The host's own runtime-context snapshot is re-admitted by the loop after `agent/pre-step`; the firewall does not remove it, so the reviewer sees it.** This holds under EITHER subagent provider. The filter is an allow-list over message SOURCES, so a plugin that declares a new source kind is dropped too.
 - **Sensitive arguments and tool results are redacted** (key-name matching: `token`, `password`, `api_key`, `Authorization`, credentials, private keys …) before entering the reviewer prompt, and a free-form string additionally passes an inline heuristic that masks the `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` spellings and `Bearer`/`Basic` schemes — which is how a secret usually appears in a shell call. **Tool-result text (for example `cat .env` or `printenv` output) goes through the same pass**, plus known credential shapes (`sk-…`, `ghp_…`, `AKIA…`, JWTs, PEM private-key blocks). The plugin never executes the reviewed arguments. These passes are best-effort, not a secret scanner: a bare secret with no key next to it and no recognizable shape may stay visible, so do not AI-review tools whose argument values or output you cannot afford to show a model.
 - **Hard disables explain themselves.** A `never` tool or risk rule rejects deterministically AND records a log-only `autoReview/rejection` event, then injects a `[auto-review-never]` marker into the denied tool result — the model learns the action is hard-disabled instead of retrying it (invariant-checked: marker ⟺ event).
 - **Rejection circuit breaker.** A run of denials in one turn trips the breaker (`consecutiveDenies` / `windowDenies` inside `windowSize`), recorded as a log-only `autoReview/circuit` event; later requests follow its `action` (`delegate` / `reject` / `abort-turn`).
-- **Reviewer context is presented transcript.** `contextBudget` feeds already-presented session content (user/agent text, tool-call arguments, **tool results**) to the reviewer; sensitive values pass the redaction above before leaving the process. With the default same-route reviewer model that content stays inside one provider; configure `reviewerModel` to a different provider only if you accept presenting that transcript to it.
+- **Reviewer context is presented transcript.** `contextBudget` feeds already-presented session content (user/agent text, tool-call arguments, **tool results**) to the reviewer; sensitive values pass the redaction above before leaving the process. With the default same-route reviewer model that content stays inside one provider; configure `reviewerModel` or `reviewerModelProvider` to a different provider only if you accept presenting that transcript to it. Those two fields (plus `reviewerBackend`, `reviewerPreset` and `enableByDefault`) are editable live from the Plugins row settings page.
 - **`never` is one-way at this layer.** A `never` tool or risk rule rejects before the human chain sees the request — a lockdown knob, not a default.
+- **Pre-execute supervision is opt-in and veto-only.** With `guardAutoAllowed: true`, an `ai` or `never` call the host would allow is reviewed/vetoed; a base `ask`, `deny` or `cancel` is returned unchanged, so it cannot replace the human chain for those calls. The supervisor's reviewer is the same model/subagent and pays the same budget/circuit costs. A base-allowed call has no approval reason, so `riskRules` with `field: 'reason'` do not match it; `toolsPolicy` and `toolName`/`arguments` rules still apply.
 
 ## Permissions & data
 
 - **Permissions**: the workshop manifest declares `session:append`, `approval:answer`, `subagent:spawn`, `command:register`, and `tools:observe`.
-- **Data**: nothing is stored on disk; the report ring buffer is in-memory and bounded. No network requests of its own.
-- **Session log**: `autoReview/*` events carry reviewer identity, verdict, reason, risk, and duration. On hosts exposing `appendPluginRecord` (0.2.2-rc.4+) they are written as `plugin:dsh-auto-review/*` records with the envelope's `ignorable: true` marker stamped by the host itself, so any build loads the log and readers fold both spellings back to `autoReview/*`. `Session.append` itself still cannot stamp the marker (its third parameter is `SurfaceIntent` for surface events only) and the persistence read path refuses unmarked unknown event types, so hosts without the plugin-record writer — including the 0.2.3-alpha line, which dropped the export again — are detected before the first append (peer-version pre-check) and fail closed. If the plugin-record writer throws mid-flight, that one record falls back to the in-memory mirror and session-log audit latches disabled for the rest of the process. Audit then degrades to an in-memory mirror with marker-free feedback, so sessions stay loadable everywhere.
+- **Data**: the plugin writes no files of its own; the host writes the `autoReview/*` session events and the reviewer child's session log. Reviewer model calls use the host LLM/subagent route (with the configured `reviewerModel`/`reviewerModelProvider`); the optional Phocinae backend makes an HTTP request to its configured endpoint (loopback by default). The five live settings are stored by the host Settings service as profile overrides. The report ring buffer is in-memory and bounded; there is no PerryLink telemetry.
+- **Session log**: `autoReview/*` events carry reviewer identity, verdict, reason, risk, and duration. Supervision verdicts use the same event with `mode: 'supervision'` and no `approvalId`; the invariant companion accepts that shape. On hosts exposing `appendPluginRecord` (0.2.2-rc.4+) they are written as `plugin:dsh-auto-review/*` records with the envelope's `ignorable: true` marker stamped by the host itself, so any build loads the log and readers fold both spellings back to `autoReview/*`. `Session.append` itself still cannot stamp the marker (its third parameter is `SurfaceIntent` for surface events only) and the persistence read path refuses unmarked unknown event types, so hosts without the plugin-record writer — including the 0.2.3-alpha line, which dropped the export again — are detected before the first append (peer-version pre-check) and fail closed. If the plugin-record writer throws mid-flight, that one record falls back to the in-memory mirror and session-log audit latches disabled for the rest of the process. Audit then degrades to an in-memory mirror with marker-free feedback, so sessions stay loadable everywhere.
 
 ## Known limitations
 
+- **Synchronous session reads are still used.** `sessionEvents` prefers the deprecated `Session.snapshotEvents()` over async `readEvents()`; the decision/audit/status paths have not been migrated. A staged plan is in [`docs/session-events-migration.md`](docs/session-events-migration.md).
+- **`dsh-eval` uses the legacy spine demo.** The standalone evaluation composition still mounts `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` (with the 0.3.0-rc.2 peers overridden); this pass changed its row id and kept the built-bin smoke, but did not migrate it to a 0.3.0-native agent spine or run a real eval case on rc.2.
 - **Verdict replay requires identical argument values.** The fingerprint is a SHA-256 of `workspace + tool + arguments`; normalization only sorts object keys and does **not** strip `date`, `time`, `timestamp`, `uuid`, `nonce`, `requestId`, or any other field (see `src/cache.ts`). Formatting/key-order differences do not split the same action, while any differing value (including only a date/time) cannot hit the same cache entry.
 - **Two different exposures, two different answers — neither substitutes for the other.** *Injected* context (workspace instruction files, third-party plugin injections) is injected fresh into any new agent session, so it reaches the reviewer identically under `reviewerProvider: fork` and `reviewerProvider: spawn`; the host runtime-context snapshot is re-admitted after the pre-step seam and is explicitly out of the firewall's claim — measured byte-identical across both on the same request. The `agent/pre-step` source filter closes the workspace/third-party half under either provider; it does **not** remove the host snapshot, which is re-admitted after the seam. **`spawn` alone does NOT keep workspace instructions out of the reviewer.** Separately, `fork` seeds the child with the delegating session's completed turns: that history is already the child's own log rather than a message entering a step, so the filter cannot touch it and only `spawn` avoids it, with the reviewer prompt's untrusted-transcript fence as the mitigation in between. In the two traces above the seeding produced no additional messages, so its practical impact is unquantified. The default preset path therefore requires a preset-capable provider (`spawn`), which also avoids the seeding; an explicit `reviewerProvider: fork` without a preset keeps the exposure described here.
 - The reviewer needs a working LLM route (inherited by default); without one every review falls back per `fallbackPolicy` — never a silent grant.
@@ -559,21 +574,24 @@ The generative reviewer is one read-only subagent per `ai`-policy request (a pre
 
 ## Interoperability with other DSH plugins
 
-Verified against **DSH `0.2.1-rc.2`** (the runtime this README ships for) and the high-star plugin set surveyed on 2026-10-05.
+Verified against **DSH `0.3.0-rc.2`** (dependency graph and test suite; live-host reviewer activation is still pending) and the high-star plugin set surveyed on 2026-10-05.
 
 This plugin **does not interfere** with other plugins, including the widely installed high-star ones:
 
 - **No tool-name collision.** Every tool is namespaced; no bare name owned by a shipped tool or another plugin is registered.
 - **No service-key collision.** It provides `autoReviewRuntime`; that key is not a built-in seam and is not provided by any surveyed high-star plugin.
-- **No slot collision.** It registers no client slot key, so it cannot contend for a `shadows-shipped-ui` seat.
+- **No undocumented seat.** It registers only the documented public slots: `conversation.session.header.actions` (id `auto-review`), `conversation.hero.options` (id `auto-review`) and `plugins.row.config` (key `dsh-auto-review#dsh-auto-review`, unique to this bundle). It does not shadow a shipped seat.
 - **No HTTP route collision.** It registers no `webServer` prefix.
 - **No patch-layer collision.** The bundle patch only `insert`s its own row; it never overrides a built-in row's `config`.
 - **No global mutation.** It does not patch prototypes, rewrite `process.env`, or replace the global fetch dispatcher.
 
-**Shared event listeners are non-interfering by construction.** It observes the ordering-sensitive events `agent/pre-step`, `approval/request`, `tools/post-execute` with `ctx.on()` — Cordis's broadcast registration, where every listener runs and none can starve another. **Every listener here delegates through `next()`**, so the chain is never short-circuited, and a mutation is applied to the value `next()` produced rather than returned in its place:
+**Shared event listeners.** It observes the ordering-sensitive events `agent/pre-step`, `approval/request`, `tools/pre-execute` (opt-in) and `tools/post-execute`. Cordis has no global priority: `prepend: true` places a listener before listeners registered earlier, but a listener registered later with `prepend` can still wrap outside it, and a listener that has already started is not cancelled by a later unload. Every listener here delegates through `next()`; the two waterfall gates (the approval answerer and the opt-in supervision gate) claim only their own requests and otherwise delegate, so no listener starves another. The pre-step firewall and the post-execute injector post-process the value `next()` produced rather than returning in its place:
 
 - `agent/pre-step` — also used by `dsh-routing-suite` (7000★, 7 listeners), `modlens` (4122★), `dsh-purge` (3317★), `dsh-agent-teams` (1923★), `dsh-context` (1849★).
+- `approval/request` — the official approval chain; a later `prepend` human answerer can still run before this plugin.
+- `tools/pre-execute` — opt-in supervision; it wraps the chain and returns every base `ask`/`deny`/`cancel` unchanged.
 - `tools/post-execute` — also used by `cc-safety-net` (1576★).
+- **Official Auto preset.** The answerer defers when the session's permission preset is the official Auto: it reads `permissionPresets.current(session) === 'auto'` (falling back to the last `permission/preset` event when the service is not ready). It does not compete for the Auto reviewer; the pre-execute supervision gate also skips Auto sessions. The official Auto row is `auto-review`; this bundle's row is `dsh-auto-review`.
 
 Static evidence: `dsh-plugin-doctor` K10–K13 report `pass` for every check on this repository.
 
@@ -581,8 +599,8 @@ Static evidence: `dsh-plugin-doctor` K10–K13 report `pass` for every check on 
 
 | Surface | Status |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.1` (verified 2026-12-12): `engines.dsh >=0.2.2-0 <0.4.0-0`; the P0 compatibility paths have regression tests. |
-| Node | `^22.19.0 \|\| >=24.0.0` |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.2` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-15; a live-provider call is not exercised): `engines.dsh >=0.2.2-0 <0.4.0-0`; regression tests cover the 0.3.x `agent-message` relay and the fs-search preset config. |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | Platforms | All (host answerer; optional Web review panel via the session-projection capability) |
 | Model | Any generative model (the reviewer inherits the session agent's route; `reviewerModel` overrides), or the local non-generative `Phocinae-Largha-150M-v1` decision model (`reviewerBackend: phocinae`) |
 
@@ -599,7 +617,7 @@ Static evidence: `dsh-plugin-doctor` K10–K13 report `pass` for every check on 
 ## Development
 
 ```sh
-pnpm install                # node ^22.19 || >=24
+pnpm install                # node ^24.22.3 || >=26.13.1
 pnpm run typecheck          # tsc: src + tests against the local harness checkout
 pnpm test                   # vitest: 30 spec files
 pnpm run build              # tsc declarations + tsdown bundles (lib/, incl. the client bundle)

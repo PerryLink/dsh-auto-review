@@ -5,9 +5,9 @@
  * @module dsh-auto-review/test/config.spec
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import { Config as ConfigSchema, DEFAULT_CONTEXT_TURNS, hasAiPolicy, resolveConfig } from '../src/index.ts'
+import { AutoReviewRuntime, Config as ConfigSchema, DEFAULT_CONTEXT_TURNS, hasAiPolicy, initAutoReviewProjection, resolveConfig } from '../src/index.ts'
 import * as plugin from '../src/index.ts'
 import { mountHarness } from './harness.ts'
 
@@ -30,6 +30,57 @@ describe('config resolution', () => {
     })
     expect(resolved.riskRules).toEqual([])
     expect(resolved.reviewerModel).toBeUndefined()
+  })
+
+  it('reads the editable fields live and re-infers the backend', () => {
+    let enabled = false
+    let model: string | undefined = 'model-a'
+    let backend: 'agent' | 'phocinae' | undefined
+    const resolved = resolveConfig({
+      enableByDefault: { get: () => enabled } as never,
+      reviewerModel: { get: () => model } as never,
+      reviewerBackend: { get: () => backend } as never,
+    })
+    expect(resolved.enableByDefault).toBe(false)
+    expect(resolved.reviewerModel).toBe('model-a')
+    expect(resolved.reviewerBackend).toBe('agent')
+    enabled = true
+    model = 'Phocinae-Largha-150M-v1'
+    expect(resolved.enableByDefault).toBe(true)
+    expect(resolved.reviewerModel).toBe('Phocinae-Largha-150M-v1')
+    expect(resolved.reviewerBackend).toBe('phocinae')
+    expect(resolved.phocinae.model).toBe('Phocinae-Largha-150M-v1')
+    backend = 'agent'
+    expect(resolved.reviewerBackend).toBe('agent')
+  })
+
+  it('exposes the editable fields as volatile through the schema', () => {
+    const parsed = ConfigSchema({})
+    expect(parsed.enableByDefault?.get()).toBe(true)
+    expect(parsed.reviewerBackend?.get()).toBeUndefined()
+    expect(parsed.reviewerModel?.get()).toBeUndefined()
+    expect(parsed.reviewerModelProvider?.get()).toBeUndefined()
+    expect(parsed.reviewerPreset?.get()).toBeUndefined()
+  })
+
+  it('suppresses the Settings auto-generated page for its own row', async () => {
+    const harness = await mountHarness()
+    const configure = vi.fn(() => () => undefined)
+    ;(harness.ctx as unknown as { provide(name: string, value: unknown): unknown }).provide('settings', { configure })
+    await vi.waitFor(() => { expect(configure).toHaveBeenCalledWith({ auto: false }, harness.fiber) })
+  })
+
+  it('the live panel follows a volatile enableByDefault without remounting', async () => {
+    let enabled = true
+    const harness = await mountHarness()
+    const runtime = new AutoReviewRuntime(
+      harness.ctx,
+      resolveConfig({ enableByDefault: { get: () => enabled } }),
+    )
+    const state = initAutoReviewProjection(true, String(harness.session.id))
+    expect(runtime.livePanelView(state).enabled).toBe(true)
+    enabled = false
+    expect(runtime.livePanelView(state).enabled).toBe(false)
   })
 
   it('resolves an explicit reviewer model provider', () => {

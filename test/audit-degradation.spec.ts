@@ -64,7 +64,7 @@ describe('audit-disabled degradation (rc.6 host)', () => {
       toolName: 'bash',
       callId,
     }, next)
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
     }, async () => ({ kind: 'accept' }))
@@ -100,7 +100,7 @@ describe('audit-disabled degradation (rc.6 host)', () => {
     expect(approve.kind).toBe('error')
     expect(approve.text).toContain('No recent denial')
     // No marker-free deny feedback is injected: the human decision governs.
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
     }, async () => ({ kind: 'accept' }))
@@ -155,7 +155,7 @@ describe('audit-disabled degradation (rc.6 host)', () => {
     }, next)
     expect(third.outcome).toBe('rejected')
     expect(harness.subagents.starts).toHaveLength(2)
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: rejected' }],
     }, async () => ({ kind: 'accept' }))
@@ -200,7 +200,7 @@ describe('writer throws mid-flight: fall back to the in-memory mirror', () => {
       // The verdict still counted in memory, and the feedback is the
       // marker-free variant -- a marked text would assert an invariant
       // against a record that does not exist.
-      const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+      const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
         isError: true,
         content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
       }, async () => ({ kind: 'accept' }))

@@ -514,7 +514,7 @@ describe('phocinae answerer integration', () => {
       decision: 'deny',
       riskLevel: 'high',
     })
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: rejected' }],
     }, async () => ({ kind: 'accept' }))

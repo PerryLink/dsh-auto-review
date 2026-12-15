@@ -34,7 +34,7 @@ import {
   mountHarness,
   type ScriptedReview,
 } from './harness.ts'
-import { createLiveSession } from './session-helpers.ts'
+import { createLiveSession, TestSessionDataService } from './session-helpers.ts'
 
 /** The downstream human answerer every delegating path must reach. */
 const next = (): Promise<string> => Promise.resolve('allowed-once')
@@ -49,6 +49,7 @@ describe('answerer position in the approval waterfall', () => {
    */
   async function mountBehindEarlierAnswerer() {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
     await ctx.plugin(SessionStore)
     const session = createLiveSession(ctx, SessionId('web-order-session'))
     session.append('turn/start', { turn: 1 })

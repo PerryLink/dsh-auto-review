@@ -3,7 +3,10 @@
  * paths. 0.1.2-alpha.5 renamed the `Session.events` getter to
  * `snapshotEvents()` while the peer floor (>=0.1.0-rc.8) still exposes
  * `.events`; the runtime probe below keeps both harness lines working
- * without tightening peers.
+ * without tightening peers. DSH 0.3.0 also deprecates `snapshotEvents()` in
+ * favour of async `readEvents()`; the migration plan lives in
+ * `docs/session-events-migration.md` and this helper is the single compatibility
+ * seam until that plan lands.
  * @module dsh-auto-review/session-events
  */
 

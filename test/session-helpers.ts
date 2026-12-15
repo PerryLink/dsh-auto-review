@@ -8,7 +8,7 @@
  * @module dsh-auto-review/test/session-helpers
  */
 
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import {
   buildSessionHeader,
   checkSessionLog,
@@ -19,8 +19,39 @@ import {
   type SessionId,
   type SessionLogOffset,
 } from '@deepseek-ai/dsh-session'
-import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import {
+  ArraySessionData,
+  SessionDataService,
+  type ReadonlySessionData,
+  type SessionData,
+  type SessionDataCreateOptions,
+  type SessionDataReadOptions,
+  type SessionDataWriteOptions,
+} from '@deepseek-ai/dsh-session-data'
 import { Session as StoreSession } from '@deepseek-ai/dsh-session-store'
+
+/**
+ * In-memory {@link SessionDataService} for the test fixtures. It is the
+ * minimal rc.2 counterpart of the host testkit's MemorySessionDataService:
+ * creation is array-backed and restore opens are never used.
+ */
+export class TestSessionDataService extends SessionDataService {
+  protected override createData(header: SessionHeader, options: SessionDataCreateOptions): Promise<SessionData> {
+    return Promise.resolve().then(() => {
+      const log = checkSessionLog(header.id, header, options.seed, options.inheritedEventCount, 'snapshot')
+      return new ArraySessionData(log, this)
+    })
+  }
+
+  open(id: SessionId, options: SessionDataWriteOptions): Promise<SessionData>
+  open(id: SessionId, options: SessionDataReadOptions): Promise<ReadonlySessionData>
+  open(_id: SessionId, _options: SessionDataReadOptions | SessionDataWriteOptions): Promise<ReadonlySessionData> {
+    return Promise.reject(new Error('test session data is memory-only; restore opens are unsupported'))
+  }
+}
+
+/** A data service for detached fixtures that never mount a store or registry. */
+const detachedDataService = new TestSessionDataService(new Context())
 
 /** Optional header/seed knobs shared by both fixture builders. */
 export interface CreateSessionOptions {
@@ -45,7 +76,8 @@ export interface CreateSessionOptions {
  */
 export function createLiveSession(ctx: Context, id: SessionId, options: CreateSessionOptions = {}): Session {
   const header = options.header ?? buildSessionHeader(id, options.meta)
-  const data = new ArraySessionData(checkSessionLog(id, header, options.seed, options.inheritedEventCount, 'snapshot'))
+  const service = (ctx as Context & { sessionData?: SessionDataService }).sessionData ?? detachedDataService
+  const data = new ArraySessionData(checkSessionLog(id, header, options.seed, options.inheritedEventCount, 'snapshot'), service)
   const session = ctx.sessions.prepare(data, { mode: 'create' })
   ctx.effect(function* () {
     yield ctx.sessions.enter(session)
@@ -63,6 +95,6 @@ export function createLiveSession(ctx: Context, id: SessionId, options: CreateSe
  */
 export function createDetachedSession(id: SessionId, options: CreateSessionOptions = {}): Session {
   const header = options.header ?? buildSessionHeader(id, options.meta)
-  const data = new ArraySessionData(checkSessionLog(id, header, options.seed, options.inheritedEventCount, 'snapshot'))
+  const data = new ArraySessionData(checkSessionLog(id, header, options.seed, options.inheritedEventCount, 'snapshot'), detachedDataService)
   return StoreSession.fromData(data, { mode: 'create' })
 }

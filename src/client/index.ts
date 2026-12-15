@@ -17,6 +17,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: merges the commands namespace onto ctx.remote.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '../projection-types.ts'
+import { ConfigPage } from './ConfigPage.tsx'
+import { ReviewHeroOption, type ReviewHeroOptionInjected } from './ReviewHeroOption.tsx'
 import { ReviewPanel, type ReviewPanelInjected } from './ReviewPanel.tsx'
 import { en, NS, zh, type ReviewPanelLocaleKey } from './locales.ts'
 import { installPanelStyles } from './styles.ts'
@@ -69,8 +71,24 @@ interface CommandsRemote {
 }
 
 /**
- * Browser plugin body: dictionaries, the scoped stylesheet, and the
- * session-header action registration.
+ * Execute one `/auto-review` command through the commands Remote and return
+ * its result text, turning a transport/command failure into an Error.
+ */
+async function executeCommand(ctx: ClientContext, sessionId: SessionId, line: string): Promise<string> {
+  const remote = ctx.remote as unknown as { commands: CommandsRemote }
+  const result = await remote.commands.execute(sessionId, line, [])
+  if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
+  if (result.value === undefined) throw new Error('unknown command: /auto-review')
+  const command = result.value.result
+  if (command === undefined) throw new Error('/auto-review produced no command result')
+  const text = command.text ?? ''
+  return command.kind === 'success' ? text : `${command.kind}: ${text}`
+}
+
+/**
+ * Browser plugin body: dictionaries, the scoped stylesheet, the row
+ * configuration page, the blank-session hero switch, and the session-header
+ * review panel.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -79,28 +97,36 @@ export function apply(ctx: ClientContext): void {
   const slots = ctx.get('slots') as SlotsLike | undefined
   if (slots === undefined) return
   slots.inject(
+    'plugins.row.config',
+    () => slots.register({
+      name: 'plugins.row.config',
+      key: 'dsh-auto-review#dsh-auto-review',
+      locale: NS,
+    }, ConfigPage),
+  )
+  slots.inject(
+    'conversation.hero.options',
+    () => slots.register({
+      name: 'conversation.hero.options',
+      id: 'auto-review',
+      order: 40,
+      locale: NS,
+      inject: (sessionId: SessionId): ReviewHeroOptionInjected => ({
+        setEnabled: enabled => executeCommand(ctx, sessionId, `/auto-review ${enabled ? 'on' : 'off'}`),
+      }),
+    }, ReviewHeroOption),
+  )
+  slots.inject(
     'conversation.session.header.actions',
     () => slots.register({
       name: 'conversation.session.header.actions',
       id: 'auto-review',
       order: 40,
       locale: NS,
-      inject: (sessionId: SessionId): ReviewPanelInjected => {
-        const remote = ctx.remote as unknown as { commands: CommandsRemote }
-        const executeCommand = async (line: string): Promise<string> => {
-          const result = await remote.commands.execute(sessionId, line, [])
-          if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
-          if (result.value === undefined) throw new Error('unknown command: /auto-review')
-          const command = result.value.result
-          if (command === undefined) throw new Error('/auto-review produced no command result')
-          const text = command.text ?? ''
-          return command.kind === 'success' ? text : `${command.kind}: ${text}`
-        }
-        return {
-          approve: async (n: number): Promise<string> => executeCommand(`/auto-review approve ${n}`),
-          setEnabled: async (enabled: boolean): Promise<string> => executeCommand(`/auto-review ${enabled ? 'on' : 'off'}`),
-        }
-      },
+      inject: (sessionId: SessionId): ReviewPanelInjected => ({
+        approve: n => executeCommand(ctx, sessionId, `/auto-review approve ${n}`),
+        setEnabled: enabled => executeCommand(ctx, sessionId, `/auto-review ${enabled ? 'on' : 'off'}`),
+      }),
     }, ReviewPanel),
   )
 }

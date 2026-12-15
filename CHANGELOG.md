@@ -1,6 +1,42 @@
 # Changelog
 
-## [Unreleased]
+## [0.16.0] - 2026-12-15
+
+### Added
+
+- **Pre-execute veto supervision (`guardAutoAllowed`, default `false`; `guardFallbackPolicy`, default `deny`).** A new opt-in `tools/pre-execute` gate wraps the chain, lets the host's own decision stand, and only acts on a call the host would otherwise allow without an approval prompt: `ai` policy is reviewer-checked, `never` is deterministically vetoed, `human` is untouched. A base `ask`/`deny`/`cancel` is returned unchanged, so supervision can tighten a grant but never loosen one. Reviewer children and official-Auto sessions are skipped; the reviewer's budget, circuit, cache and one-shot approve are shared. Supervision verdicts are auditable `autoReview/verdict` events with `mode: 'supervision'` and no `approvalId`; the invariant companion accepts that shape. A budget/circuit/reviewer failure uses `guardFallbackPolicy` (fail closed by default), and a refusal feeds the same deny/fallback/never markers back to the model. A base-allowed call carries no approval reason, so `riskRules` with `field: 'reason'` do not match it; `toolsPolicy` and `toolName`/`arguments` rules still apply. Covered by `test/supervision.spec.ts`.
+- **Live Settings for the five editable fields.** `enableByDefault`, `reviewerBackend`, `reviewerModel`, `reviewerModelProvider` and `reviewerPreset` are now `.volatile()` and resolved through live getters, so edits apply to the next review without a fiber restart. `resolveConfig` accepts the Loader's `Volatile` wrappers or plain direct-mount values. A new client Plugins row page (`plugins.row.config`, key `dsh-auto-review#dsh-auto-review`) edits them over the host-provided revision-fenced form; the host's auto-generated page for the row is suppressed with `settings.configure({ auto: false })`. A blank-session hero switch (`conversation.hero.options`) exposes the session on/off switch. The session panel now follows the host's `--dsw-alias-*` theme tokens with light-surface fallbacks and closes on Escape/outside click with focus return.
+- **0.3.x `agent-message` reviewer activation (#96).** The reviewer's initial prompt may now arrive as the host's relayed `agent-message` (the 0.3.0 path) instead of a `user` message. `ReviewerChildren` accepts only an `agent-message` with the expected parent sender and exact reviewer prompt, parses the relayed prompt for the activation path, and reserves an optional child id so the first step can be admitted before the host publishes the child id. A simulated relay test proves unrelated agent messages are dropped, and `test/host-contract.spec.ts` exercises the real-host relay path end to end.
+- **`tool-fs-search` preset compatibility (#93).** The bundled `auto-review-reader` preset sets `sampleOverCapGlobResults: false` on its search row, matching the 0.3.0-rc.2 schema (the PR #95 fix); a host-schema test validates the row config.
+
+### Changed
+
+- **DSH 0.3.0-rc.2 dependency graph.** Dev dependencies, `pnpm-workspace.yaml` overrides and the lockfile target `0.3.0-rc.2`; `dshWorkshop.compatibility.dshVersions` and `scripts/check-version-sync.mjs` include it, and the compat workflow probes `0.3.0-rc.2` alongside `0.2.2-rc.5` and `0.2.3-alpha.4`. A real-host contract test on the pinned 0.3.0-rc.2 stack (real Agent Loop, Agent Preset registry, in-process spawn, structured-output runtime and the bundled preset, with a scripted LLM adapter) exercises the relayed `agent-message` task, the read-only tool surface and the verdict; a live-provider reviewer call is not exercised.
+- **Unique bundle row id.** The row id (and the optional invariant row) changed from `auto-review` to `dsh-auto-review` / `dsh-auto-review-invariant` so it cannot collide with the official Auto plugin's row. The `/auto-review` command and the plugin's service name are unchanged. READMEs, examples and the `plugins.row.config` key use the new id; a migration note is in all five READMEs.
+- **Official Auto deferral.** When the session's permission preset is the official Auto (`permissionPresets.current(session) === 'auto'`, falling back to the last `permission/preset` event), the answerer and the supervision gate defer instead of double-reviewing. They do not compete for the Auto reviewer.
+- **Per-session feedback and cancellation.** The deny/fallback feedback map is keyed by `(sessionId, callId)`, so concurrent sessions cannot cross-inject reasons. The runtime has a disposal `AbortController`: an in-flight reviewer is cancelled on unload; the scalar `answer()` contract still delegates unclaimed requests, while `answerDetailed()` reports `runtime-disposed`. `answer()` and the installed chain retain their documented behavior.
+- **Session projection registration** uses the host's `sessionProjections.register` directly through `ctx.inject` (the removed `SessionProjectionStateMap` augmentation is gone), and the live panel view resolves the current `enableByDefault` when no session state event exists.
+- **Reviewer read-result redaction.** The reviewer child's own `read`/`glob`/`grep` results are redacted at `tools/post-execute` before reaching its model, and `parseVerdict` redacts a deny reason before audit/injection. This is best-effort; the host still writes the raw `tool/result` row to the reviewer child's durable log before that hook. README/PRIVACY now state that the reviewer's read surface is not workspace-confined.
+
+### Fixed
+
+- **A real `SubagentRuntime` failed with `Cannot read properties of undefined (reading 'expectProvider')`.** `runReviewStructured` detached `startActivation`/`start` from the `ctx.subagents` seam before invoking it, so the real service lost its `this`. The calls now bind the seam receiver; the scripted seam tests could not catch this because their methods did not use `this`.
+- A 0.3.x reviewer activation could fail because the host delivers the reviewer prompt through the `agent-message` relay rather than a `user` message; the prompt and first-step admission now handle both.
+- The reviewer preset's search row could violate the 0.3.0-rc.2 `tool-fs-search` schema when glob results exceed its sample cap.
+- `autoReview/verdict` no longer requires an `approvalId` for supervision events, and the invariant companion validates the `mode` field. Existing approval verdicts are unchanged.
+- The `/auto-review status` output now reports the supervision mode and its fallback policy.
+
+### Docs
+
+- Five-language READMEs refreshed for DSH 0.3.0-rc.2, the unique `dsh-auto-review` row id, the supervision settings, the live Settings page/hero switch, the real-host contract, and the reviewer read-surface privacy boundary. `PRIVACY.md`, `AGENTS.md`, `docs/compatibility.md` and the historical install evidence were updated to match.
+- Added [`docs/session-events-migration.md`](docs/session-events-migration.md), the staged plan for the deprecated synchronous `Session.snapshotEvents()` reads; the implementation remains a follow-up.
+
+### Tests / CI
+
+- New `test/host-contract.spec.ts` mounts the real 0.3.0-rc.2 host stack with a scripted LLM adapter and verifies the relayed initial task, the read-only reviewer tool surface, the structured verdict, and the approval outcome.
+- New/expanded suites: supervision, live volatile config, settings-page rendering/saving, blank-session hero registration, reviewer relayed first-step admission, per-session feedback isolation, Auto preset deferral, and disposed in-flight review rejection.
+- README sync reports 36 unique configuration keys (46 table keys with the duplicate summary/full tables); the five READMEs were updated for rc.2, the unique row id, the new supervision settings, the live settings page and the privacy boundary.
+
 
 ## [0.15.13] - 2026-12-15
 

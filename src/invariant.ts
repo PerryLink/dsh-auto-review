@@ -157,12 +157,18 @@ const install: InvariantInstaller = Object.assign((ctx: Context, fail: Invariant
           fail(`autoReview/verdict ${JSON.stringify(data.reviewId)} escalates yet settles allowed-once`)
         }
       }
+      if (data.mode !== undefined && data.mode !== 'approval' && data.mode !== 'supervision') {
+        fail(`autoReview/verdict ${JSON.stringify(data.reviewId)} has invalid mode ${JSON.stringify(data.mode)}`)
+      }
       if (!Number.isSafeInteger(data.durationMs) || data.durationMs < 0) {
         fail(`autoReview/verdict ${JSON.stringify(data.reviewId)} has invalid durationMs ${String(data.durationMs)}`)
       }
-      const count = askedIds.get(session)?.get(data.approvalId) ?? 0
-      if (count < 1) {
-        fail(`autoReview/verdict ${JSON.stringify(data.reviewId)} references no prior approval/asked ${JSON.stringify(data.approvalId)}`)
+      const supervision = data.mode === 'supervision'
+      if (supervision && data.approvalId !== undefined) {
+        fail(`supervision verdict ${JSON.stringify(data.reviewId)} must not carry approvalId ${JSON.stringify(data.approvalId)}`)
+      }
+      if (!supervision && data.approvalId === undefined) {
+        fail(`approval verdict ${JSON.stringify(data.reviewId)} has no approvalId`)
       }
       let verdictsForSession = verdicts.get(session)
       if (verdictsForSession === undefined) {
@@ -180,6 +186,11 @@ const install: InvariantInstaller = Object.assign((ctx: Context, fail: Invariant
         escalation: data.escalation,
       }
       verdictsForSession.set(data.reviewId, record)
+      if (supervision || data.approvalId === undefined) return
+      const count = askedIds.get(session)?.get(data.approvalId) ?? 0
+      if (count < 1) {
+        fail(`autoReview/verdict ${JSON.stringify(data.reviewId)} references no prior approval/asked ${JSON.stringify(data.approvalId)}`)
+      }
       let byApproval = verdictByApproval.get(session)
       if (byApproval === undefined) {
         byApproval = new Map<string, VerdictRecord>()

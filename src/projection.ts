@@ -29,6 +29,7 @@ const VERDICT_VIEW_SCHEMA = z.object({
   fallback: z.string().optional(),
   outcome: z.union([z.literal('allowed-once'), z.literal('rejected'), z.literal('cancelled'), z.literal('unavailable')]).optional(),
   reason: z.string().optional(),
+  mode: z.literal('supervision').optional(),
 })
 
 const DENY_VIEW_SCHEMA = z.object({
@@ -113,6 +114,7 @@ function verdictView(data: SessionEventMap['autoReview/verdict'], at: number): A
   if (data.fallback !== undefined) view.fallback = data.fallback
   if (data.outcome !== undefined) view.outcome = data.outcome
   if (data.reason !== undefined) view.reason = data.reason
+  if (data.mode === 'supervision') view.mode = 'supervision'
   return view
 }
 

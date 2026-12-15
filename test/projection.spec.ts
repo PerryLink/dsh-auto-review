@@ -68,6 +68,18 @@ describe('autoReview projection fold', () => {
     expect(AUTO_REVIEW_PROJECTION_SCHEMA.safeParse(value).success).toBe(true)
   })
 
+  it('folds a supervision verdict with its mode and validates the wire shape', () => {
+    let state = initAutoReviewProjection(true, 's1')
+    state = applyAutoReview(state, rawEvent('autoReview/verdict', {
+      reviewId: 's1', mode: 'supervision', toolName: 'bash', provider: 'fork',
+      durationMs: 10, decision: 'deny', reason: 'veto', outcome: 'rejected',
+    }, 1))
+    const value = viewAutoReview(state)
+    expect(value.recent[0]).toMatchObject({ reviewId: 's1', mode: 'supervision', decision: 'deny' })
+    expect(value.denies).toBe(1)
+    expect(AUTO_REVIEW_PROJECTION_SCHEMA.safeParse(value).success).toBe(true)
+  })
+
   it('returns the same reference for uninterested events', () => {
     const state = initAutoReviewProjection(true, 's1')
     expect(applyAutoReview(state, rawEvent('user/message', { content: [] }))).toBe(state)

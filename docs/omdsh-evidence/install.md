@@ -1,5 +1,7 @@
 # Install evidence — dsh-auto-review (author-run, 2026-08-15)
 
+> **Historical record.** This evidence predates the unique-row-id change. The bundle row is now `dsh-auto-review` (the old `auto-review` id is preserved below exactly as it was executed); the `/auto-review` command is unchanged. The current install/config examples and the migration note are in the five READMEs.
+
 Author-executed evidence for the `dshWorkshop.evidence.install` path. This is an
 **author record**, not Workshop verification: the Workshop's own adapter run on
 the current baseline (`@deepseek-ai/dsh@0.1.0-rc.6`) is the only thing that can

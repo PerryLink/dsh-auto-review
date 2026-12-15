@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { CallId } from './call-id.ts'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import { auditEventTypeOf } from '../src/audit.ts'
@@ -14,8 +15,10 @@ import {
   dispatchApproval,
   dispatchAskedApproval,
   dispatchPostExecute,
+  makeAgent,
   mountHarness,
 } from './harness.ts'
+import { createLiveSession } from './session-helpers.ts'
 
 const next: () => Promise<ApprovalOutcome> = () => Promise.resolve('allowed-once')
 
@@ -200,7 +203,7 @@ describe('auto-review answerer', () => {
     expect(typeof dataOf(rejection).rejectionId).toBe('string')
     // The model sees an auditable hard-disable reason instead of the generic
     // rejection text.
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
     }, async () => ({ kind: 'accept' }))
@@ -540,7 +543,7 @@ describe('auto-review answerer', () => {
     // No rejection count/circuit trip from a deny the human then overrode.
     expect(lastEvent(events, 'autoReview/circuit')).toBeUndefined()
     // The human decision governs: no deny-reason feedback is injected.
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
     }, async () => ({ kind: 'accept' }))
@@ -634,7 +637,7 @@ describe('auto-review answerer', () => {
       toolName: 'bash',
       callId,
     }, next)
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }],
     }, async () => ({ kind: 'accept' }))
@@ -656,7 +659,7 @@ describe('auto-review answerer', () => {
       callId,
     }, next)
     let downstreamCalled = false
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: rejected' }],
     }, async () => {
@@ -753,7 +756,7 @@ describe('auto-review answerer', () => {
       escalation: 'risk-policy',
       outcome: 'rejected',
     })
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: rejected' }],
     }, async () => ({ kind: 'accept' }))
@@ -830,7 +833,7 @@ describe('auto-review answerer', () => {
     }, next)
     expect(second.outcome).toBe('rejected')
     expect(harness.subagents.starts).toHaveLength(1)
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, {
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
       isError: true,
       content: [{ type: 'text', text: 'Error: rejected' }],
     }, async () => ({ kind: 'accept' }))
@@ -859,6 +862,91 @@ describe('auto-review answerer', () => {
     expect((harness.injected[0]!.content[0] as { text: string }).text).toContain('circuit breaker tripped')
     await new Promise<void>(resolve => setTimeout(resolve, 5))
     expect(cancel).toHaveBeenCalledWith({ kind: 'hook', reason: expect.stringContaining('circuit breaker') })
+  })
+
+  it('rejects an in-flight review when the plugin fiber is disposed', async () => {
+    const harness = await auditHarness(
+      { toolsPolicy: { overrides: { bash: 'ai' } } },
+      () => ({ verdict: { decision: 'allow', reason: 'safe' }, delayMs: 40, rejectOnAbort: true }),
+    )
+    const pending = dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+    }, next)
+    await new Promise<void>(resolve => setTimeout(resolve, 5))
+    await harness.fiber.dispose()
+    const { outcome } = await pending
+    expect(outcome).toBe('rejected')
+    expect(harness.session.snapshotEvents().some(event => auditEventTypeOf(event.type) === 'autoReview/verdict')).toBe(false)
+  })
+
+  it('defers to the official Auto permission preset instead of reviewing its deny again', async () => {
+    const harness = await auditHarness({ toolsPolicy: { overrides: { bash: 'ai' } } })
+    ;(harness.ctx as unknown as { provide(name: string, value: unknown): unknown }).provide('permissionPresets', {
+      current: () => 'auto',
+    })
+    const downstream = vi.fn(async () => 'allowed-once')
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+    }, downstream)
+    expect(outcome).toBe('allowed-once')
+    expect(downstream).toHaveBeenCalledOnce()
+    expect(harness.subagents.starts).toHaveLength(0)
+    expect(harness.llm.calls).toHaveLength(0)
+    expect(harness.session.snapshotEvents().some(event => auditEventTypeOf(event.type) === 'autoReview/verdict')).toBe(false)
+  })
+
+  it('defers from the durable Auto selection when the permission service is unavailable', async () => {
+    const harness = await auditHarness({ toolsPolicy: { overrides: { bash: 'ai' } } })
+    ;(harness.session.append as unknown as (type: string, data: unknown) => unknown)('permission/preset', { preset: 'auto' })
+    const downstream = vi.fn(async () => 'allowed-once')
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+    }, downstream)
+    expect(outcome).toBe('allowed-once')
+    expect(downstream).toHaveBeenCalledOnce()
+    expect(harness.subagents.starts).toHaveLength(0)
+  })
+
+  it('isolates deny feedback between two sessions that reuse the same tool call id', async () => {
+    let review = 0
+    const harness = await auditHarness(
+      { toolsPolicy: { overrides: { bash: 'ai' } } },
+      () => ({ verdict: { decision: 'deny', reason: review++ === 0 ? 'reason-A' : 'reason-B' } }),
+    )
+    const otherSession = createLiveSession(harness.ctx, SessionId('other-session'))
+    otherSession.append('turn/start', { turn: 1 })
+    const otherAgent = makeAgent(otherSession)
+    const callId = CallId('call-shared')
+
+    await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+      callId,
+    }, next)
+    await dispatchAskedApproval(harness.ctx, otherSession, {
+      agent: otherAgent,
+      toolName: 'bash',
+      callId,
+    }, next)
+
+    const decisionA = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: rejected' }],
+    }, async () => ({ kind: 'accept' }))
+    const feedbackA = (decisionA as { feedback: { text: string }[] }).feedback[0]!.text
+    expect(feedbackA).toContain('reason-A')
+    expect(feedbackA).not.toContain('reason-B')
+
+    const decisionB = await dispatchPostExecute(harness.ctx, { callId, agent: otherAgent } as never, {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: rejected' }],
+    }, async () => ({ kind: 'accept' }))
+    const feedbackB = (decisionB as { feedback: { text: string }[] }).feedback[0]!.text
+    expect(feedbackB).toContain('reason-B')
+    expect(feedbackB).not.toContain('reason-A')
   })
 
   it('runs the next same-tool review with a pending human override, then consumes it', async () => {

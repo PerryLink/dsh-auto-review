@@ -6,13 +6,13 @@
 
 # dsh-auto-review
 
-当前版本 `0.15.13`。
+当前版本 `0.16.0`。
 
 **让第二个模型在审批链上替你裁决——人类零点击，危险操作零漏网。**
 
 面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理读取证据并返回带理由的裁决，默认失败关闭。0.2.1+ 宿主开箱注册随包只读 Agent Preset；宿主不具备 preset 注册能力时自动降级为无工具审查，并在 `/auto-review status` 显式标注 `degraded: true`。
 
-最近一次核验：DeepSeek Harness `dsh-v0.3.0-rc.1`（2026-12-12）。
+最近对齐：DeepSeek Harness `dsh-v0.3.0-rc.2`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-15）；真实 provider 的审查器调用未跑。
 
 [安装](#三步上手) · [配置](#配置) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -20,7 +20,7 @@
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#兼容性)
 [![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933?style=flat-square&labelColor=2B3245)](#兼容性)
+[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#兼容性)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
@@ -69,11 +69,13 @@ dsh plugin --profile <name> add dsh-auto-review
 
    git 渠道的隔离 `prepare` 构建需要 `dsh` CLI 为 `dsh-auto-review` 打印出的 `allowBuilds` 键；当 `dsh plugin add` 因 `koffi` / `node-pty`（评估宿主拉入）停在 `ERR_PNPM_IGNORED_BUILDS` 时，运行 `pnpm approve-builds` 批准这些构建脚本。
 
+   > **行 id 迁移（Unreleased）：** bundle 的行 id 现在是 `dsh-auto-review`（原为 `auto-review`），避免与官方 Auto 插件的行冲突。请更新仍指向旧 id 的 profile patch 或按 id 定向的 override；`/auto-review` 命令名与插件的服务名不变。可选 invariant 行是 `dsh-auto-review-invariant`。
+
 2. **最小配置**（默认即可用；随附 patch 默认 AI 审查 `bash`、`write`、`pwsh`、`powershell`）：
 
    ```yaml
    - insert:
-       - id: auto-review
+       - id: dsh-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -101,7 +103,7 @@ dsh plugin --profile <name> add dsh-auto-review
 3. **验证已生效**：
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
    ```
 
    ```
@@ -205,15 +207,18 @@ No recent denial #2 in this session (0 recorded).
         → approval/decided (session events, log-only, invariant-checked)
 ```
 
-**组合顺序。** answerer 在其注册位置运行于瀑布中：如果人类 UI answerer 被组合在 `auto-review` 行**之前**，则人类先应答，审查器只能看到被下游委派的部分。用 `dsh --profile <name> --dump-config` 验证，并把你希望 ai 策略工具先路由到审查器的 `auto-review` 行放在人类 answerer 行之前。
+**组合顺序。** answerer 以 `{ prepend: true }` 注册在 `approval/request` 瀑布上，因此 `dsh-auto-review` 行在 profile 中的位置不会自动把人类 answerer 放到它前面。Cordis 4.2 没有全局 priority：后注册的 `prepend` 监听器仍可包在更外层，已开始的监听器也不会被卸载取消。用 `dsh --profile <name> --dump-config` 核对实际顺序。bundle 行 id 是 `dsh-auto-review`（官方 Auto 插件的行是 `auto-review`）；`/auto-review` 命令名不变。
 
 ## 工具与界面
 
 | 界面 | 类型 | 说明 |
 |---|---|---|
-| `auto-review` | answerer | `approval/request` 瀑布 answerer —— 认领 `ai` 策略请求，其余经 `next()` 委派 |
+| `dsh-auto-review` | bundle 行 / answerer | `approval/request` 瀑布 answerer —— 认领 `ai` 策略请求，其余经 `next()` 委派；行 id 与官方 Auto 行不冲突 |
 | `/auto-review` | 命令 | `on\|off\|status\|approve [n]` —— 持久会话覆盖、预算与累计统计 |
 | 拒绝理由注入 | 监听器 | `tools/post-execute` —— 将裁决 / fallback / `never` 理由反馈到被拒绝的工具结果 |
+| `tools/pre-execute` | 监听器（可选） | 预执行监督（`guardAutoAllowed`）：对宿主本会放行的调用做否决式复核；下游 `ask`/`deny` 原样返回 |
+| `plugins.row.config` | 客户端 | 五个 volatile 字段的设置页，key 为 `dsh-auto-review#dsh-auto-review` |
+| `conversation.hero.options` | 客户端 | 空白会话的紧凑开关 |
 | `autoReview` | 会话投影 | 由仅日志的 `autoReview/*` 事件折叠而成 |
 | Web 审查面板 | 客户端 | 会话头部操作：开关、预算、统计、最近裁决、一次性批准 |
 | `dsh-eval` | CLI | YAML 驱动的代理评估引擎（`bin/dsh-eval.mjs`） |
@@ -236,6 +241,8 @@ No recent denial #2 in this session (0 recorded).
 - 宿主注册一个 `autoReview` **会话投影**（由仅日志的 `autoReview/*` 事件折叠而成），并通过会话投影通道提供。
 - 浏览器侧是**客户端模块**（从 `dsh.client` 声明自动发现），注册在 `conversation.session.header.actions` 席位。
 - 无需额外补丁行：只要插件安装在 web 构建提供会话投影能力的 profile 中（web profile 提供），面板就会加载。没有该能力时面板报告自身不可用；answerer 不受影响。
+
+浏览器侧还注册一个 Plugins 行配置页（`plugins.row.config`，key 为 `dsh-auto-review#dsh-auto-review`），编辑五个实时字段 —— 默认开启、审查引擎、模型、模型提供商与预设 —— 以及一个空白会话 hero 开关（`conversation.hero.options`）。设置页通过宿主 Settings 服务写入 profile 覆盖，下一次审查立即读取；宿主原本为该行自动生成的设置页被本插件压掉，只保留一个编辑器。
 
 面板只读取整个投影值——它从不接收原始会话事件流。
 
@@ -374,10 +381,12 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `reviewerBackend` | `agent` | 审查引擎：`agent`（生成式审查器）或 `phocinae`（本机非生成式决策服务）。不设置时由 `reviewerModel` 推断：`Phocinae…` 模型 id 会选择 `phocinae` |
 | `phocinae.minConfidence` | `0.45` | 放行所需的校准置信度下限；置信度不足的 allow 会走 `fallbackPolicy`，不会放行 |
 | `fallbackPolicy` | `rejected` | 审查器失败时的策略：`rejected`（失败关闭）/ `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | 预执行监督开关：对宿主本会放行的调用做“只否决”复核 —— `ai` 走审查、`never` 确定性拒绝、`human` 不动。它只会收紧，绝不会把 `ask`/`deny` 放宽 |
+| `guardFallbackPolicy` | `deny` | 监督审查失败/预算耗尽/熔断时的回退：`deny`（失败关闭）/ `allow`（保留宿主放行）。与 `fallbackPolicy` 分开 |
 | `reviewerTimeoutMs` | `60000` | 裁决截止时间；超时后应用 fallback 策略 |
 
 <details>
-<summary>完整配置表（34 个键）</summary>
+<summary>完整配置表（36 个键）</summary>
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
@@ -400,6 +409,8 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `reviewerTimeoutMs` | `60000` | 裁决截止时间；超时后应用 fallback 策略 |
 | `reviewerTools` | `[read, glob, grep]` | 旧 `start` 接缝的工具白名单（必须非空）；activation 路径由 Agent Preset 限定，随包 `auto-review-reader` 固定为 `read`/`glob`/`grep`，要改工具面请显式配置 `reviewerPreset` |
 | `fallbackPolicy` | `rejected` | 审查器失败时的策略：`rejected`（失败关闭）/ `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | 预执行监督开关：对宿主本会放行的调用做“只否决”复核 —— `ai` 走审查、`never` 确定性拒绝、`human` 不动。它只会收紧，绝不会把 `ask`/`deny` 放宽 |
+| `guardFallbackPolicy` | `deny` | 监督审查失败/预算耗尽/熔断时的回退：`deny`（失败关闭）/ `allow`（保留宿主放行）。与 `fallbackPolicy` 分开 |
 | `denyPolicy` | `reject` | 审查器 deny 裁决的处理：`reject`（最终拒绝，默认）/ `ask`（继续交给人类审批链；审核记录保留 deny 但无 outcome，且不注入拒绝理由反馈） |
 | `maxReviewsPerTurn` | `10` | 每个开放轮次真实 AI 裁决的预算；超出后请求委派给人类 |
 | `maxFailuresPerTurn` | `10` | 每个开放轮次审查器失败的预算（默认等于 `maxReviewsPerTurn`） |
@@ -446,7 +457,7 @@ config:
 
 ```yaml
 - insert:
-    - id: auto-review
+    - id: dsh-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -465,12 +476,12 @@ config:
 
 ### 配置究竟从哪里来
 
-**`~/.dsh/settings.yaml` 不是本插件的配置来源。** 在其中写 `auto-review:` 块不会生效，也不会有任何警告：与每个 DSH 函数插件一样，`dsh-auto-review` 的 `Config` 来自 Loader 挂载它的那一行——也就是 profile 的 cordis patch 层。（部分其他 DSH 插件还会读取 settings 服务，因此这种不一致很容易踩坑，而且其症状与“审查器就是拒绝了”完全无法区分。）
+**`~/.dsh/settings.yaml` 不是本插件的静态配置来源，但五个可实时编辑字段走宿主 Settings 服务。** 在旧的 `~/.dsh/settings.yaml` 里写 `auto-review:` 块仍然不会生效，也不会有警告：静态 `Config` 来自 Loader 挂载它的那一行——profile 的 cordis patch 层。`enableByDefault`、`reviewerBackend`、`reviewerModel`、`reviewerModelProvider` 与 `reviewerPreset` 这五个字段声明为 volatile，可在 Plugins 行的设置页实时修改；该页通过宿主的 Settings 服务把字段覆盖写入 profile，下一次审查立即读取。其余字段仍需写进行/patch。
 
 请把配置写进 profile 的 `cordis.patch.yml`。**按 id 定向的 override 会替换整行 config**，因此需要重述你所需的每一个键——省略 `toolsPolicy` 会让 `bash`/`write` 悄悄回落到 schema 默认值 `human`，审查器随即完全不再运行：
 
 ```yaml
-- id: auto-review
+- id: dsh-auto-review
   config:
     toolsPolicy:
       overrides: { bash: ai, write: ai }
@@ -482,7 +493,7 @@ config:
 <details>
 <summary>配置到底写在哪？为什么 <code>~/.dsh/settings.yaml</code> 里的 <code>auto-review:</code> 块不生效？</summary>
 
-`~/.dsh/settings.yaml` 不是本插件的配置来源——写在那里既没有效果也没有警告。与每个 DSH 函数插件一样，`dsh-auto-review` 的 `Config` 来自 profile 的 cordis patch 层（`cordis.patch.yml`）。注意按 id 定向的 override 会替换整行：省略 `toolsPolicy` 会让 `bash`/`write` 回落到默认值 `human`，审查器随即不再运行——请重述你需要的每一个键。
+静态配置仍来自 profile 的 cordis patch 层（`cordis.patch.yml`）；旧的 `~/.dsh/settings.yaml` 里的 `auto-review:` 块既不生效也不警告。五个 volatile 字段可在 Plugins 行设置页实时修改（宿主 Settings 服务写入 profile 覆盖）；其余字段请写进行/patch。注意按 id 定向的 override 会替换整行：省略 `toolsPolicy` 会让 `bash`/`write` 回落到默认值 `human`，审查器随即不再运行——请重述你需要的每一个键。
 
 </details>
 
@@ -503,14 +514,14 @@ config:
 <details>
 <summary>我的数据存在哪？会外发吗？</summary>
 
-插件自身不发起网络请求、不向磁盘写任何内容；报告环形缓冲在内存中且有界。裁决与拒绝写入仅日志的 `autoReview/*` 会话事件（在暴露 `appendPluginRecord` 的宿主上以 `plugin:dsh-auto-review/*` 记录写入、由宿主自己盖信封的 `ignorable: true`；没有写入器的宿主在首次追加前被探测出来并降级为内存镜像，写入器中途抛错时那一条改走内存镜像且进程内会话日志审计随即锁死禁用）。审查器提示词里的工具调用参数、**工具结果**与用户/代理文本会按键名、内联启发式与已知密钥形态（`sk-…`、GitHub PAT、AWS/Google key、JWT、PEM 私钥等）脱敏——但这是尽力而为，不是密钥扫描器。Phocinae 后端只把（脱敏后的）命令文本发给 loopback 端点——理由、转录与工作区路径都不发送；远程端点需显式设置 `phocinae.allowRemoteEndpoint`。
+插件不向 PerryLink 发送遥测，也不直接写任意文件；裁决与拒绝会追加到宿主的会话日志，成为仅日志的 `autoReview/*` 事件（暴露 `appendPluginRecord` 的宿主上写成 `plugin:dsh-auto-review/*`；没有该写入器的宿主降级为内存镜像与无标记反馈，见下）。审查器模型调用走宿主的 LLM/子代理路由；若 `reviewerModel`/`reviewerModelProvider` 指向另一个 provider，审查器 prompt（含 compact transcript 与审查器自己的工具证据，均尽力脱敏）会发到该 provider。Phocinae 后端向其配置的端点发起 HTTP 请求（默认 loopback；远程端点需显式 `phocinae.allowRemoteEndpoint`），只发送脱敏后的命令文本。五个实时设置由宿主的 Settings 服务作为 profile 覆盖保存。工具调用参数、**工具结果**与用户/代理文本按键名、内联启发式与已知密钥形态（`sk-…`、GitHub PAT、AWS/Google key、JWT、PEM 私钥等）脱敏——尽力而为，不是密钥扫描器。报告环形缓冲在内存中且有界。审查器可读工作区外文件的暴露见「安全边界」。
 
 </details>
 
 <details>
 <summary>会和其他插件或人类审批 UI 抢审批链吗？</summary>
 
-不会。answerer 只认领 `ai` 策略的请求，其余一律经 `next()` 委派，人类审批流程永远不会被短路；组合顺序可用 `dsh --profile <name> --dump-config` 验证。逐条论证见「与其他 DSH 插件的互操作性」。
+不会认领不属于自己的请求。answerer 只认领启用且解析策略为 `ai` 的会话请求；其余一律经 `next()` 委派。被认领的 `ai` 请求由审查器裁决——这正是 `ai` 策略的含义——因此不会再交给人类；`human` 策略、未启用、预算/熔断耗尽、审查器子代理自己的请求，以及官方 Auto 预设的会话不会被认领。answerer 以 `prepend: true` 注册，但 Cordis 4.2 没有全局 priority：后注册的 `prepend` 仍可包在它外面。用 `dsh --profile <name> --dump-config` 核对加载顺序。逐条论证见「与其他 DSH 插件的互操作性」。
 
 </details>
 
@@ -525,22 +536,26 @@ config:
 
 - **审查器是模型。** 其裁决是建议性策略，不是安全内核；对不可逆操作优先使用 `human`/`never` 规则。
 - **失败关闭。** 每条异常路径（provider 缺失、能力缺口、启动拒绝、超时、非 `completed` 停止原因、缺失/畸形裁决、审计关联失败）都经由 `fallbackPolicy` 处理，默认 `rejected`——且拒绝会向模型反馈一条可审计的理由。`allow-once` 是无条件放行；它只用于接受该风险的无值守部署。
-- **只读审查器。** 审查器的 `toolFilter` 白名单（`read`/`glob`/`grep`）无法写入、编辑、运行 bash、访问网络或委派（`maxDepth` = 自身深度）。其会话日志被持久化且可审计。
+- **只读审查器。** 审查器的 `toolFilter` 白名单（`read`/`glob`/`grep`）无法写入、编辑、运行 bash、访问网络或委派（`maxDepth` = 自身深度）。其会话日志被持久化且可审计。只读**不等于**读受限：见下一条。
+- **审查器的读面不受工作区限制。** 随包预设与 `reviewerTools` 暴露 `read`/`glob`/`grep`；DSH 的 `tool-fs` 不把读取限制在工作区内，因此审查器可以读取工作区外的文件。插件会在审查器子代理自己的工具结果进入其模型前做脱敏（`tools/post-execute`），并在裁决理由进入审计/反馈前脱敏，但这些处理是尽力而为；宿主的原始 `tool/result` 行在 post-execute 之前就已写入审查器子代理的持久会话日志。不要把文件不能展示给审查器模型的根目录交给 AI 审查。
 - **上下文隔离的审查器。** 审查器子代理的每一步都在官方 `agent/pre-step` 接缝上被过滤：只有它自己的提示词与它自己的只读工具结果能够进入。工作区指令文件（`AGENTS.md` / `CLAUDE.md`）与注入上下文的插件会在该接缝处被丢弃；**宿主自己的运行时上下文快照会在 `agent/pre-step` 之后被循环重新接纳，防火墙无法移除它，因此审查器能看到该快照。**这在任一 subagent provider 下都成立——这些注入方会向任何新建的 agent 会话重新注入，因此关闭它们的是这道过滤，而不是 provider 的选择。白名单按消息来源判定，所以声明了新来源类型的插件同样会被丢弃。
 - **敏感参数与工具结果会被脱敏**（按键名匹配：`token`、`password`、`api_key`、`Authorization`、凭据、私钥……）后才进入审查器提示词；自由字符串参数还会额外经过一层内联启发式，掩掉 `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` 这几种写法以及 `Bearer`/`Basic` 方案——而命令行里的密钥通常正是这样出现的。**工具结果（例如 `cat .env` / `printenv` 的输出）也走同一层脱敏**，并额外匹配已知密钥形态（`sk-…`、`ghp_…`、`AKIA…`、JWT、PEM 私钥块等）。该插件绝不会执行被审查的参数。这些层都是尽力而为，不是密钥扫描器：旁边没有键名、形态也不可识别的裸密钥仍然可能可见，所以不要把参数值或输出经不起展示给模型的工具交给 AI 审查。
 - **硬禁用会自我解释。** `never` 工具或风险规则确定性拒绝，并记录一条仅日志的 `autoReview/rejection` 事件，然后把 `[auto-review-never]` 标记注入被拒绝的工具结果——模型学会该操作已被硬禁用，而不是重试（invariant 校验：标记 ⟺ 事件）。
 - **拒绝熔断器。** 一轮内连续拒绝会触发熔断（`consecutiveDenies` / 窗口内的 `windowDenies`），记录为仅日志的 `autoReview/circuit` 事件；后续请求按其 `action`（`delegate` / `reject` / `abort-turn`）处理。
-- **审查上下文是已呈现的 transcript。** `contextBudget` 把已呈现的会话内容（用户/代理文本、工具调用参数、**工具结果**）喂给审查器；敏感值经过上述脱敏后才会外发。默认同路由审查模型时该内容停留在单一 provider 内；仅当你接受把该 transcript 呈现给另一 provider 时，才把 `reviewerModel` 配成别的 provider。
+- **审查上下文是已呈现的 transcript。** `contextBudget` 把已呈现的会话内容（用户/代理文本、工具调用参数、**工具结果**）喂给审查器；敏感值经过上述脱敏后才会外发。默认同路由审查模型时该内容停留在单一 provider 内；仅当你接受把该 transcript 呈现给另一 provider 时，才把 `reviewerModel` 或 `reviewerModelProvider` 配成别的 provider。这两个字段（连同 `reviewerBackend`、`reviewerPreset` 与 `enableByDefault`）可在 Plugins 行设置页实时编辑。
 - **`never` 在此层是单向的。** `never` 工具或风险规则会在人类审批链看到请求之前就拒绝——是锁定旋钮，不是默认。
+- **预执行监督是可选且只否决的。** `guardAutoAllowed: true` 时，宿主本会放行的 `ai` 或 `never` 调用会被复核/否决；基础的 `ask`、`deny` 或 `cancel` 原样返回，所以它不能替代这些调用的人类链。监督审查器是同一个模型/子代理，也消耗同样的预算/熔断成本。基础放行调用没有审批理由，因此 `field: 'reason'` 的风险规则不会命中；`toolsPolicy` 与 `toolName`/`arguments` 规则仍然生效。
 
 ## 权限与数据
 
 - **权限**：workshop 清单声明 `session:append`、`approval:answer`、`subagent:spawn`、`command:register` 与 `tools:observe`。
-- **数据**：不向磁盘写入任何内容；报告环形缓冲在内存中且有界。自身不发起网络请求。
-- **会话日志**：`autoReview/*` 事件携带审查器身份、裁决、理由、风险与耗时。在暴露 `appendPluginRecord` 的宿主上（0.2.2-rc.4+），它们以 `plugin:dsh-auto-review/*` 记录写入，信封的 `ignorable: true` 标记由宿主自己盖章，任何构建都能加载日志，读取方把两种拼写折回同一词表。`Session.append` 本身仍盖不上该标记（其第三参数是仅用于 surface 事件的 `SurfaceIntent`），且持久化读取路径拒绝未标记的未知事件类型，因此没有 plugin-record 写入器的宿主——包括再次移除了该导出的 0.2.3-alpha 线——会在首次追加前被探测出来（peer 版本预检）并 fail closed。若 plugin-record 写入器中途抛错，那一条记录改走内存镜像，整个进程的会话日志审计随即锁死为禁用。审计降级为内存镜像 + 无标记反馈，会话日志始终保持可加载。
+- **数据**：插件自身不写文件；宿主的会话日志写入 `autoReview/*` 事件与审查器子代理的会话日志。审查器模型调用走宿主 LLM/子代理路由（使用配置的 `reviewerModel`/`reviewerModelProvider`）；可选的 Phocinae 后端向其配置的端点发起 HTTP 请求（默认 loopback）。五个实时设置由宿主的 Settings 服务作为 profile 覆盖保存。报告环形缓冲在内存中且有界；不向 PerryLink 发送遥测。
+- **会话日志**：`autoReview/*` 事件携带审查器身份、裁决、理由、风险与耗时。监督裁决复用同一事件，带 `mode: 'supervision'` 且没有 `approvalId`；invariant 配套插件接受该形态。在暴露 `appendPluginRecord` 的宿主上（0.2.2-rc.4+），它们以 `plugin:dsh-auto-review/*` 记录写入，信封的 `ignorable: true` 标记由宿主自己盖章，任何构建都能加载日志，读取方把两种拼写折回同一词表。`Session.append` 本身仍盖不上该标记（其第三参数是仅用于 surface 事件的 `SurfaceIntent`），且持久化读取路径拒绝未标记的未知事件类型，因此没有 plugin-record 写入器的宿主——包括再次移除了该导出的 0.2.3-alpha 线——会在首次追加前被探测出来（peer 版本预检）并 fail closed。若 plugin-record 写入器中途抛错，那一条记录改走内存镜像，整个进程的会话日志审计随即锁死为禁用。审计降级为内存镜像 + 无标记反馈，会话日志始终保持可加载。
 
 ## 已知限制
 
+- **仍在使用同步会话读取。** `sessionEvents` 优先调用已弃用的 `Session.snapshotEvents()`，而不是异步 `readEvents()`；决策/审计/status 路径尚未迁移。分阶段方案见 [`docs/session-events-migration.md`](docs/session-events-migration.md)。
+- **`dsh-eval` 仍使用旧 spine demo。** 独立的评估组合仍挂载 `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2`（通过 overrides 固定 0.3.0-rc.2 peers）；本轮改了 row id 并保留 built-bin smoke，但没有迁移到 0.3.0 原生 agent spine，也没有在 rc.2 上跑真实 eval case。
 - **裁决缓存只对完全相同的参数重放。** 指纹是 `工作区 + 工具 + 参数` 的 SHA-256；归一化只排序对象键，**不剥离** `date`、`time`、`timestamp`、`uuid`、`nonce`、`requestId` 等任何字段（见 `src/cache.ts`）。仅参数格式/键顺序不同不会拆开同一动作；任何字段值不同（包括仅日期/时间不同）都不会命中同一缓存。
 - **两种不同的暴露面，两种不同的解法——彼此不能互相替代。** *注入式*上下文（工作区指令文件、第三方插件注入）会被重新注入到任何新建的 agent 会话中；宿主运行时上下文快照在 pre-step 之后被重新接纳，明确不在防火墙承诺范围内，因此在 `reviewerProvider: fork` 与 `reviewerProvider: spawn` 下抵达审查器的内容完全相同——同一请求下实测逐字节一致。关闭它的是 `agent/pre-step` 来源过滤，且在两种 provider 下都有效；**仅切换到 `spawn` 并不能阻止工作区指令进入审查器。** 另一方面，`fork` 会用委派会话已完成的回合为子会话播种：那段历史已经是子会话自己的日志，而不是进入某一步的消息，因此过滤无法触及，只有 `spawn` 能避免，两者之间由审查器提示词的“不可信记录”围栏作为缓解。在上述两次追踪中，播种并未产生额外消息，因此其实际影响尚未量化。默认 preset 路径因此要求 preset-capable provider（`spawn`），这同时避免了播种；但显式配置 `reviewerProvider: fork` 且不使用 preset 时，该暴露面仍按上述分析存在。
 - 审查器需要可用的 LLM 路由（默认继承）；没有路由时，每次审查都会按 `fallbackPolicy` 回退——绝不会静默放行。
@@ -559,21 +574,24 @@ config:
 
 ## 与其他 DSH 插件的互操作性
 
-已对照 **DSH `0.2.1-rc.2`**（本 README 面向的运行时）与 2026-10-05 实测的高星插件集验证。
+已对照 **DSH `0.3.0-rc.2`**（依赖图与测试套件；真实宿主审查器 activation 仍待验证）与 2026-10-05 实测的高星插件集验证。
 
 本插件**不干扰**其他插件，包括广泛安装的高星插件：
 
 - **无工具名冲突。** 所有工具都带命名空间，不占用任何已被内置工具或其他插件持有的裸名。
 - **无服务键冲突。** 只提供 `autoReviewRuntime`；该键既不是内置 seam，也没有被任何已调研的高星插件提供。
-- **无 slot 冲突。** 不注册客户端 slot key，因此不参与 `shadows-shipped-ui` 座位争抢。
+- **不占未声明席位。** 只注册有文档的公共 slot：`conversation.session.header.actions`（id `auto-review`）、`conversation.hero.options`（id `auto-review`）与 `plugins.row.config`（key `dsh-auto-review#dsh-auto-review`，本 bundle 唯一）。不遮蔽内置席位。
 - **无 HTTP 路由冲突。** 不注册任何 `webServer` 前缀。
 - **无 patch 层冲突。** 组合包 patch 只 `insert` 自己那一行，从不覆写内置行的 `config`。
 - **无全局改写。** 不改原型、不改写 `process.env`、不替换全局 fetch dispatcher。
 
-**共享事件监听器在构造上就不互相干扰。** 它用 `ctx.on()` 监听顺序敏感事件 `agent/pre-step`、`approval/request`、`tools/post-execute` —— Cordis 的**广播**语义：每个监听器都会运行，任何一个都无法饿死其他监听器。**此处每个监听器都通过 `next()` 委托**，因此链条绝不会被短路；改写作用在 `next()` 产出的值上，而不是用它顶替返回：
+**共享事件监听器。** 它监听顺序敏感事件 `agent/pre-step`、`approval/request`、`tools/pre-execute`（可选）与 `tools/post-execute`。Cordis 没有全局 priority：`prepend: true` 会把监听器放到已注册监听器之前，但后注册的 `prepend` 仍能包在更外层，已开始的监听器也不会被后续卸载取消。此处每个监听器都通过 `next()` 委托；两个瀑布闸门（审批 answerer 与可选的监督闸门）只认领自己的请求，其余一律委派，因此没有监听器能饿死其他监听器。pre-step 防火墙与 post-execute 注入器改写的是 `next()` 产出的值，而不是用它顶替返回：
 
 - `agent/pre-step` — also used by `dsh-routing-suite` (7000★, 7 listeners), `modlens` (4122★), `dsh-purge` (3317★), `dsh-agent-teams` (1923★), `dsh-context` (1849★).
+- `approval/request` — the official approval chain; a later `prepend` human answerer can still run before this plugin.
+- `tools/pre-execute` — opt-in supervision; it wraps the chain and returns every base `ask`/`deny`/`cancel` unchanged.
 - `tools/post-execute` — also used by `cc-safety-net` (1576★).
+- **Official Auto preset.** The answerer defers when the session's permission preset is the official Auto: it reads `permissionPresets.current(session) === 'auto'` (falling back to the last `permission/preset` event when the service is not ready). It does not compete for the Auto reviewer; the pre-execute supervision gate also skips Auto sessions. The official Auto row is `auto-review`; this bundle's row is `dsh-auto-review`.
 
 静态证据：`dsh-plugin-doctor` 的 K10–K13 在本仓全部为 `pass`。
 
@@ -581,8 +599,8 @@ config:
 
 | 方面 | 状态 |
 |---|---|
-| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.1`（2026-12-12 核验）：`engines.dsh >=0.2.2-0 <0.4.0-0`；P0 兼容路径已有回归测试。 |
-| Node | `^22.19.0 \|\| >=24.0.0` |
+| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.2`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-15；真实 provider 调用未跑）：`engines.dsh >=0.2.2-0 <0.4.0-0`；回归测试覆盖 0.3.x `agent-message` relay 与 fs-search 预设配置。 |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | 平台 | 全部（宿主 answerer；可选 Web 审查面板，依赖会话投影能力） |
 | 模型 | 任意生成式模型（审查器默认继承会话代理的路由；`reviewerModel` 可覆盖），或本机非生成式的 `Phocinae-Largha-150M-v1` 决策模型（`reviewerBackend: phocinae`） |
 
@@ -599,7 +617,7 @@ config:
 ## 开发
 
 ```sh
-pnpm install                # node ^22.19 || >=24
+pnpm install                # node ^24.22.3 || >=26.13.1
 pnpm run typecheck          # tsc：src + tests，针对本地 harness 检出
 pnpm test                   # vitest：30 个 spec 文件
 pnpm run build              # tsc 声明 + tsdown 打包（lib/，含客户端包）

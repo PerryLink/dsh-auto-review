@@ -62,6 +62,8 @@ export interface ReviewerActivationSpec extends ReviewerActivationComposition {
   readonly provider: string
   /** Short task label retained in cataloged child membership. */
   readonly label: string
+  /** Optional reserved child id, honored by local providers. */
+  readonly childId?: SessionId
   /** The `0.2.2-rc.1` alias: the same composition nested under `request`. */
   readonly request: ReviewerActivationComposition
   /** Caller cancellation, forwarded to the host's activation. */
@@ -169,6 +171,8 @@ export interface ReviewerActivationInput extends ReviewerActivationComposition {
   readonly provider: string
   /** Short task label retained in cataloged child membership. */
   readonly label: string
+  /** Optional reserved child id, honored by local providers. */
+  readonly childId?: SessionId
   /** Caller cancellation. */
   readonly signal: AbortSignal
 }
@@ -192,6 +196,7 @@ export function buildReviewerActivationSpec(input: ReviewerActivationInput): Rev
     label: input.label,
     // Flat half: the rc.3 declaration. Nested half: the rc.1 alias.
     ...composition,
+    ...input.childId === undefined ? {} : { childId: input.childId },
     request: composition,
     signal: input.signal,
     delivery: 'caller',

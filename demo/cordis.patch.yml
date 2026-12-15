@@ -8,7 +8,7 @@
 - id: directory-picker
   name: '@deepseek-ai/dsh-host-directory-picker-browse'
 - insert:
-    - id: auto-review
+    - id: dsh-auto-review
       name: file:///D:/Projects/dsh/plugins/dsh-auto-review/src/index.ts
       config:
         toolsPolicy:

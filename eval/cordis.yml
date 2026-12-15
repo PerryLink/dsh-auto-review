@@ -124,5 +124,5 @@
 # engine reuses (provider/tools/timeout/model) — one config, both layers.
 # The relative path resolves to this package's built plugin face (the `..`
 # directory import is unsupported by Node ESM, so the file is named).
-- id: auto-review
+- id: dsh-auto-review
   name: '../lib/index.js'

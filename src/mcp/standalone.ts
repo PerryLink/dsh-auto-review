@@ -19,7 +19,7 @@
 
 import { fingerprint, VerdictCache } from '../cache.ts'
 import { resolveConfig } from '../config.ts'
-import type { Config, ResolvedConfig, RiskLevel, ToolReviewPolicy } from '../config.ts'
+import type { Config, ConfigInput, ResolvedConfig, RiskLevel, ToolReviewPolicy } from '../config.ts'
 
 /** One standalone review request: the tool plus its (optional) arguments and reason. */
 export interface StandaloneReviewInput {
@@ -185,7 +185,7 @@ function parseIntEnv(name: string, raw: string | undefined): number | undefined 
  * @returns the resolved config.
  */
 export function resolveEnvConfig(env: NodeJS.ProcessEnv = process.env): ResolvedConfig {
-  const raw: Config = {}
+  const raw: ConfigInput = {}
   const riskRules = parseJsonEnv('DSH_AUTO_REVIEW_RISK_RULES', env.DSH_AUTO_REVIEW_RISK_RULES)
   if (riskRules !== undefined) raw.riskRules = riskRules as NonNullable<Config['riskRules']>
   const toolsPolicy = parseJsonEnv('DSH_AUTO_REVIEW_TOOLS_POLICY', env.DSH_AUTO_REVIEW_TOOLS_POLICY)

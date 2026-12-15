@@ -17,6 +17,8 @@ export interface AutoReviewVerdictView {
   readonly fallback?: string
   readonly outcome?: string
   readonly reason?: string
+  /** Present when this row was a supervision veto-check of a host-allowed call. */
+  readonly mode?: 'supervision'
 }
 
 /** One recent denial offered for a one-shot approve (newest first). */
@@ -90,8 +92,5 @@ export interface AutoReviewProjectionState {
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
     autoReview: AutoReviewProjection
-  }
-  interface SessionProjectionStateMap {
-    autoReview: AutoReviewProjectionState
   }
 }

@@ -10,7 +10,7 @@
 
 DeepSeek Harness के लिए दूसरे-मॉडल AI अनुमोदन: जब कोई क्रिया sandbox सीमा पार करती है, एक केवल-पठन समीक्षक सबएजेंट साक्ष्य पढ़कर कारण सहित निर्णय लौटाता है, डिफ़ॉल्ट रूप से फेल-क्लोज़्ड। DSH 0.2.1+ पर प्लगइन डिफ़ॉल्ट रूप से एक केवल-पठन Agent Preset पंजीकृत करता है; जिन hosts में preset पंजीकरण नहीं है वहाँ समीक्षा बिना टूल वाली कॉल में डिग्रेड होती है और `/auto-review status` में `degraded: true` दिखता है।
 
-अंतिम सत्यापन: DeepSeek Harness `dsh-v0.3.0-rc.1` (2026-12-12).
+अंतिम जाँच: DeepSeek Harness `dsh-v0.3.0-rc.2` (निर्भरता ग्राफ़, परीक्षण सूट और scripted मॉडल के साथ real-host contract test, 2026-12-15); वास्तविक provider कॉल नहीं चलाया गया।
 
 [इंस्टॉल](#तीन-चरणों-में-शुरुआत) · [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -18,7 +18,7 @@ DeepSeek Harness के लिए दूसरे-मॉडल AI अनुम�
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#संगतता)
 [![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933?style=flat-square&labelColor=2B3245)](#संगतता)
+[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#संगतता)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
@@ -67,11 +67,13 @@ dsh plugin --profile <name> add dsh-auto-review
 
    git चैनल के पृथक `prepare` बिल्ड को वे `allowBuilds` कुंजियाँ चाहिए जो `dsh` CLI `dsh-auto-review` के लिए छापता है; जब `dsh plugin add` `koffi` / `node-pty` (eval harness द्वारा लाए गए) के लिए `ERR_PNPM_IGNORED_BUILDS` पर रुके, तो वे बिल्ड स्क्रिप्ट अनुमोदित करने के लिए `pnpm approve-builds` चलाएँ।
 
+   > **Row id migration (Unreleased):** bundle की पंक्ति अब `dsh-auto-review` है (पहले `auto-review`), ताकि यह आधिकारिक Auto प्लगइन की पंक्ति से न टकराए। जो profile patch या id-targeted override अब भी `auto-review` कहते हैं, उन्हें अपडेट करें; `/auto-review` कमांड और प्लगइन का सेवा नाम नहीं बदलते। वैकल्पिक invariant पंक्ति `dsh-auto-review-invariant` है।
+
 2. **न्यूनतम कॉन्फ़िग** (डिफ़ॉल्ट मानों से चलता है; भेजा गया पैच `bash`, `write`, `pwsh` और `powershell` की AI समीक्षा करता है):
 
    ```yaml
    - insert:
-       - id: auto-review
+       - id: dsh-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -91,7 +93,7 @@ dsh plugin --profile <name> add dsh-auto-review
 3. **माउंट सत्यापित करें**:
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
    ```
 
    ```
@@ -195,15 +197,18 @@ No recent denial #2 in this session (0 recorded).
         → approval/decided (session events, log-only, invariant-checked)
 ```
 
-**संयोजन क्रम।** answerer waterfall में अपनी पंजीकरण स्थिति पर चलता है: यदि मानव UI answerer `auto-review` पंक्ति से पहले संयोजित है, तो मनुष्य पहले उत्तर देते हैं और समीक्षक केवल वही देखता है जो आगे सौंपा जाए। `dsh --profile <name> --dump-config` से सत्यापित करें और जब आप ai-नीति टूल पहले समीक्षक को भेजना चाहते हैं तो `auto-review` पंक्ति को मानव answerer पंक्तियों से पहले रखें।
+**संयोजन क्रम।** answerer `approval/request` waterfall पर `prepend: true` के साथ पंजीकृत होता है, इसलिए profile में `dsh-auto-review` पंक्ति की स्थिति अपने आप मानव answerer को उससे आगे नहीं रखती। Cordis 4.2 में वैश्विक priority नहीं है: बाद में `prepend` के साथ पंजीकृत listener फिर भी बाहर से उसे लपेट सकता है, और शुरू हो चुका listener बाद के unload से रद्द नहीं होता। वास्तविक क्रम `dsh --profile <name> --dump-config` से जाँचें। bundle का row id `dsh-auto-review` है (आधिकारिक Auto प्लगइन की पंक्ति `auto-review` है); `/auto-review` कमांड नहीं बदलता।
 
 ## टूल और सतहें
 
 | सतह | प्रकार | नोट्स |
 |---|---|---|
-| `auto-review` | answerer | `approval/request` waterfall answerer — `ai`-नीति अनुरोधों का दावा करता है, बाकी `next()` से सौंपता है |
+| `dsh-auto-review` | bundle पंक्ति / answerer | `approval/request` waterfall answerer — `ai`-नीति अनुरोधों का दावा करता है, बाकी `next()` से सौंपता है; row id आधिकारिक Auto पंक्ति से अलग है |
 | `/auto-review` | कमांड | `on\|off\|status\|approve [n]` — प्रति-सत्र टिकाऊ override, बजट और संचयी आँकड़े |
 | अस्वीकृति-कारण इंजेक्शन | listener | `tools/post-execute` — निर्णय / fallback / `never` कारण अस्वीकृत टूल परिणाम में वापस |
+| `tools/pre-execute` | listener (वैकल्पिक) | निवारक supervision (`guardAutoAllowed`): host जिन्हें allow करता, वे base-allow कॉल veto-समीक्षा से गुजरते हैं; नीचे का `ask`/`deny` बिना बदलाव लौटता है |
+| `plugins.row.config` | क्लाइंट | पाँच volatile फ़ील्ड का सेटिंग पेज, key `dsh-auto-review#dsh-auto-review` |
+| `conversation.hero.options` | क्लाइंट | खाली सत्र पर कॉम्पैक्ट स्विच |
 | `autoReview` | सत्र प्रोजेक्शन | केवल-लॉग `autoReview/*` इवेंट से मोड़ा गया |
 | Web समीक्षा पैनल | क्लाइंट | सत्र-हेडर क्रिया: स्विच, बजट, आँकड़े, हाल के निर्णय, one-shot approve |
 | `dsh-eval` | CLI | YAML-चालित एजेंट मूल्यांकन इंजन (`bin/dsh-eval.mjs`) |
@@ -226,6 +231,8 @@ Web GUI (web प्रोफ़ाइल) में पैकेज एक स�
 - host एक `autoReview` **सत्र प्रोजेक्शन** (केवल-लॉग `autoReview/*` इवेंट से मोड़ा गया) पंजीकृत करता है और उसे सत्र-प्रोजेक्शन चैनल से परोसता है।
 - ब्राउज़र आधा एक **क्लाइंट मॉड्यूल** है (`dsh.client` घोषणा से स्वतः-खोजा) जो `conversation.session.header.actions` सीट पर पंजीकृत है।
 - कोई अतिरिक्त पैच पंक्ति आवश्यक नहीं: पैनल तब लोड होता है जब प्लगइन ऐसे प्रोफ़ाइल में इंस्टॉल हो जिसका web बिल्ड सत्र-प्रोजेक्शन क्षमता देता है (web प्रोफ़ाइल देती है)। उस क्षमता के बिना पैनल खुद को अनुपलब्ध बताता है; answerer अप्रभावित रहता है।
+
+ब्राउज़र आधा एक Plugins पंक्ति कॉन्फ़िग पेज (`plugins.row.config`, key `dsh-auto-review#dsh-auto-review`) भी पंजीकृत करता है — पाँच जीवंत फ़ील्ड: default-on, समीक्षक इंजन, मॉडल, मॉडल provider और preset — तथा खाली सत्र पर एक compact hero स्विच (`conversation.hero.options`). सेटिंग पेज host के Settings सेवा से profile override लिखता है और अगली समीक्षा उसे जीवंत पढ़ती है; host का उस पंक्ति के लिए auto-generated पेज दबा दिया जाता है ताकि एक ही editor रहे।
 
 पैनल केवल पूर्ण प्रोजेक्शन मान पढ़ता है — उसे कभी कच्चा सत्र इवेंट प्रवाह नहीं मिलता।
 
@@ -364,10 +371,12 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `reviewerBackend` | `agent` | समीक्षक इंजन: `agent` (जनरेटिव समीक्षक) या `phocinae` (स्थानीय गैर-जनरेटिव निर्णय सेवा)। अनसेट `reviewerModel` से अनुमान लगाता है: `Phocinae…` id `phocinae` चुनता है |
 | `phocinae.minConfidence` | `0.45` | `allow` के लिए कैलिब्रेटेड-विश्वास तल; अनिश्चित allow अनुमति देने के बजाय `fallbackPolicy` से हल होता है |
 | `fallbackPolicy` | `rejected` | समीक्षक विफलता: `rejected` (फेल क्लोज़्ड) / `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | वैकल्पिक pre-execute supervision: host जिस कॉल को अनुमति देता, उसे reviewer के veto-only check से गुजारता है — `ai` की समीक्षा, `never` निश्चित रूप से अस्वीकृत, `human` अछूता। यह केवल कड़ा करता है, `ask`/`deny` को कभी ढीला नहीं करता |
+| `guardFallbackPolicy` | `deny` | reviewer विफल, बजट समाप्त या circuit खुला होने पर supervision fallback: `deny` (fail closed) / `allow` (host की अनुमति बनाए रखें)। `fallbackPolicy` से अलग |
 | `reviewerTimeoutMs` | `60000` | निर्णय समय-सीमा; समाप्ति पर fallback नीति लागू |
 
 <details>
-<summary>पूर्ण कॉन्फ़िगरेशन तालिका (34 कुंजियाँ)</summary>
+<summary>पूर्ण कॉन्फ़िगरेशन तालिका (36 कुंजियाँ)</summary>
 
 | कुंजी | डिफ़ॉल्ट | अर्थ |
 |---|---|---|
@@ -390,6 +399,8 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `reviewerTimeoutMs` | `60000` | निर्णय समय-सीमा; समाप्ति पर fallback नीति लागू |
 | `reviewerTools` | `[read, glob, grep]` | पुरानी `start` seam पर टूल allow-list (रिक्त नहीं होनी चाहिए); activation पथ Agent Preset से सीमित है, और बंडल किया गया `auto-review-reader` `read`/`glob`/`grep` पर स्थिर है — भिन्न सतह के लिए स्पष्ट `reviewerPreset` सेट करें |
 | `fallbackPolicy` | `rejected` | समीक्षक विफलता: `rejected` (फेल क्लोज़्ड) / `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | वैकल्पिक pre-execute supervision: host जिस कॉल को अनुमति देता, उसे reviewer के veto-only check से गुजारता है — `ai` की समीक्षा, `never` निश्चित रूप से अस्वीकृत, `human` अछूता। यह केवल कड़ा करता है, `ask`/`deny` को कभी ढीला नहीं करता |
+| `guardFallbackPolicy` | `deny` | reviewer विफल, बजट समाप्त या circuit खुला होने पर supervision fallback: `deny` (fail closed) / `allow` (host की अनुमति बनाए रखें)। `fallbackPolicy` से अलग |
 | `denyPolicy` | `reject` | समीक्षक का deny निर्णय: `reject` (अंतिम अस्वीकृति, डिफ़ॉल्ट) / `ask` (मानव अनुमोदन श्रृंखला तक जारी; निर्णय अभी भी ऑडिट होता है, `outcome` के बिना, और अस्वीकृति का कारण इंजेक्ट नहीं होता) |
 | `maxReviewsPerTurn` | `10` | खुले टर्न पर वास्तविक AI-निर्णय बजट; उससे आगे अनुरोध सौंपे जाते हैं |
 | `maxFailuresPerTurn` | `10` | खुले टर्न पर समीक्षक-विफलता बजट (डिफ़ॉल्ट `maxReviewsPerTurn`) |
@@ -436,7 +447,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 ```yaml
 - insert:
-    - id: auto-review
+    - id: dsh-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -455,12 +466,12 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 ### कॉन्फ़िग वास्तव में कहाँ से आता है
 
-**`~/.dsh/settings.yaml` इस प्लगइन के लिए कॉन्फ़िग स्रोत नहीं है।** वहाँ `auto-review:` ब्लॉक का कोई प्रभाव नहीं और कोई चेतावनी नहीं: हर DSH फ़ंक्शन प्लगइन की तरह, `dsh-auto-review` अपना `Config` उस पंक्ति से पाता है जिससे loader इसे माउंट करता है — प्रोफ़ाइल की cordis patch परत। (कुछ अन्य DSH प्लगइन अतिरिक्त रूप से settings सेवा पढ़ते हैं, इसलिए असंगति आसानी से ठोकर खाती है, और लक्षण समीक्षक के सिर्फ अस्वीकार करने से अलग नहीं पहचाना जाता।)
+**`~/.dsh/settings.yaml` इस प्लगइन का स्थिर कॉन्फ़िग स्रोत नहीं है, पर पाँच जीवंत फ़ील्ड host की Settings सेवा से जाते हैं।** पुरानी `~/.dsh/settings.yaml` में `auto-review:` ब्लॉक का अभी भी कोई प्रभाव नहीं और कोई चेतावनी नहीं: स्थिर `Config` उस पंक्ति से आता है जिससे loader इसे माउंट करता है — प्रोफ़ाइल की cordis patch परत। `enableByDefault`, `reviewerBackend`, `reviewerModel`, `reviewerModelProvider` और `reviewerPreset` volatile हैं और Plugins पंक्ति के सेटिंग पेज से जीवंत संपादित होते हैं; वह पेज host की Settings सेवा से profile में फ़ील्ड override लिखता है और अगली समीक्षा उन्हें तुरंत पढ़ती है। बाकी फ़ील्ड अभी भी पंक्ति/patch में रहते हैं।
 
 कॉन्फ़िग अपने प्रोफ़ाइल के `cordis.patch.yml` में रखें। **id-लक्षित override पूरी config पंक्ति बदल देता है**, इसलिए जो कुंजियाँ चाहिए वे सब दोबारा लिखें — `toolsPolicy` छोड़ना चुपचाप `bash`/`write` को schema डिफ़ॉल्ट `human` पर लौटाता है और समीक्षक बिल्कुल चलना बंद कर देता है:
 
 ```yaml
-- id: auto-review
+- id: dsh-auto-review
   config:
     toolsPolicy:
       overrides: { bash: ai, write: ai }
@@ -472,7 +483,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 <details>
 <summary>कॉन्फ़िग कहाँ जाता है? <code>~/.dsh/settings.yaml</code> में <code>auto-review:</code> ब्लॉक कुछ क्यों नहीं करता?</summary>
 
-`~/.dsh/settings.yaml` इस प्लगइन के लिए कॉन्फ़िग स्रोत नहीं है — वहाँ ब्लॉक का कोई प्रभाव नहीं और कोई चेतावनी नहीं। हर DSH फ़ंक्शन प्लगइन की तरह, `dsh-auto-review` अपना `Config` प्रोफ़ाइल की cordis patch परत (`cordis.patch.yml`) से पाता है। ध्यान रखें कि id-लक्षित override पूरी पंक्ति बदल देता है: `toolsPolicy` छोड़ना `bash`/`write` को डिफ़ॉल्ट `human` पर लौटाता है और समीक्षक चलना बंद कर देता है — जो कुंजियाँ चाहिए वे सब दोबारा लिखें।
+स्थिर कॉन्फ़िग अभी भी profile की cordis patch परत (`cordis.patch.yml`) से आता है; पुरानी `~/.dsh/settings.yaml` में `auto-review:` ब्लॉक का कोई प्रभाव या चेतावनी नहीं। पाँच volatile फ़ील्ड Plugins पंक्ति के सेटिंग पेज से जीवंत संपादित होते हैं (host की Settings सेवा profile override लिखती है); बाकी फ़ील्ड पंक्ति/patch में रहते हैं। ध्यान रखें कि id-लक्षित override पूरी पंक्ति बदल देता है: `toolsPolicy` छोड़ना `bash`/`write` को डिफ़ॉल्ट `human` पर लौटाता है और समीक्षक चलना बंद कर देता है — जो कुंजियाँ चाहिए वे सब दोबारा लिखें।
 
 </details>
 
@@ -493,14 +504,14 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 <details>
 <summary>मेरा डेटा कहाँ संग्रहीत है? कुछ मशीन से बाहर जाता है?</summary>
 
-प्लगइन अपनी कोई नेटवर्क अनुरोध नहीं करता और डिस्क पर कुछ नहीं लिखता; रिपोर्ट ring buffer मेमोरी में और सीमित है। निर्णय और अस्वीकृतियाँ केवल-लॉग `autoReview/*` सत्र इवेंट के रूप में जोड़े जाते हैं ( `autoReview/*` इवेंट के रूप में, या जब host `appendPluginRecord` एक्सपोज़ करे तो `plugin:dsh-auto-review/*` रिकॉर्ड के रूप में — वह लेखक envelope का `ignorable: true` स्वयं स्टैम्प करता है; दोनों लेखकों के बिना hosts पहले append से पहले पहचाने जाते हैं और मेमोरी मिरर में उतर जाते हैं, और यदि रिकॉर्ड-लेखक बीच में फेल हो तो वह रिकॉर्ड मेमोरी मिरर में चला जाता है जबकि शेष प्रक्रिया के लिए सत्र-लॉग ऑडिट बंद रहता है)। समीक्षक prompt में प्रवेश करने वाले टूल तर्क, **टूल-परिणाम पाठ** और user/agent पाठ कुंजी-नाम, inline heuristic और ज्ञात क्रेडेंशियल आकार (`sk-…`, GitHub PAT, AWS/Google कुंजियाँ, JWT, PEM कुंजियाँ…) से रेडैक्ट होते हैं — best-effort, रहस्य स्कैनर नहीं। Phocinae backend केवल (रेडैक्टेड) कमांड पाठ loopback endpoint को भेजता है — कभी कारण, ट्रांसक्रिप्ट या workspace path नहीं; दूरस्थ endpoint के लिए स्पष्ट `phocinae.allowRemoteEndpoint` चाहिए।
+प्लगइन PerryLink को कोई telemetry नहीं भेजता और मनमानी फ़ाइलें नहीं लिखता; यह निर्णय और अस्वीकृतियाँ host के सत्र लॉग में केवल-लॉग `autoReview/*` इवेंट के रूप में जोड़ता है (या `appendPluginRecord` एक्सपोज़ करने वाले hosts पर `plugin:dsh-auto-review/*` रिकॉर्ड के रूप में; उस लेखक के बिना hosts मेमोरी मिरर और बिना-मार्कर फ़ीडबैक पर उतरते हैं, जैसा नीचे वर्णित है)। समीक्षक मॉडल कॉल host के LLM/subagent रूट से होते हैं; यदि `reviewerModel`/`reviewerModelProvider` किसी दूसरे provider को चुनते हैं, तो समीक्षक prompt — compact transcript और समीक्षक के अपने टूल साक्ष्य सहित, दोनों best-effort रेडैक्टेड — उस provider को भेजा जाता है। वैकल्पिक Phocinae backend अपने configured endpoint (डिफ़ॉल्ट loopback; दूरस्थ endpoint के लिए `phocinae.allowRemoteEndpoint`) को HTTP अनुरोध करता है और केवल रेडैक्टेड कमांड पाठ भेजता है। पाँच जीवंत सेटिंग्स host की Settings सेवा profile override के रूप में सहेजती है। टूल तर्क, **टूल-परिणाम पाठ** और user/agent पाठ कुंजी-नाम, inline heuristic और ज्ञात क्रेडेंशियल आकार (`sk-…`, GitHub PAT, AWS/Google कुंजियाँ, JWT, PEM कुंजियाँ…) से रेडैक्ट होते हैं — best-effort, रहस्य स्कैनर नहीं। रिपोर्ट ring buffer मेमोरी में और सीमित है। समीक्षक की workspace-असीमित पठन सतह "सुरक्षा सीमाएँ" में है।
 
 </details>
 
 <details>
 <summary>क्या यह अन्य प्लगइनों या मानव अनुमोदन UI से श्रृंखला के लिए टकराता है?</summary>
 
-नहीं। answerer केवल `ai`-नीति अनुरोधों का दावा करता है और बाकी सब `next()` से सौंपता है — मानव अनुमोदन प्रवाह कभी शॉर्ट-सर्किट नहीं होता; संयोजन क्रम `dsh --profile <name> --dump-config` से सत्यापित करें। बिंदु-दर-बिंदु तर्क "अन्य DSH प्लगइनों के साथ इंटरऑपरेबिलिटी" में है।
+यह उन अनुरोधों का दावा नहीं करता जो इसके नहीं हैं। answerer केवल सक्रिय सत्र का दावा करता है जिसकी resolved नीति `ai` है; बाकी सब `next()` से सौंपता है। दावा किया गया `ai` अनुरोध समीक्षक तय करता है — `ai` नीति का यही अर्थ है — इसलिए वह अब मानव तक नहीं जाता; `human` नीति, निष्क्रिय सत्र, बजट/सर्किट समाप्त, समीक्षक बच्चे के अपने अनुरोध, और आधिकारिक Auto preset वाले सत्र दावा नहीं किए जाते। answerer `prepend: true` से पंजीकृत होता है, पर Cordis 4.2 में वैश्विक priority नहीं है: बाद का `prepend` listener फिर भी बाहर से लपेट सकता है। लोड क्रम `dsh --profile <name> --dump-config` से जाँचें। "इंटरऑपरेबिलिटी" देखें।
 
 </details>
 
@@ -515,22 +526,26 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 - **समीक्षक एक मॉडल है।** उसके निर्णय सलाहकारी नीति हैं, सुरक्षा kernel नहीं; अपरिवर्तनीय क्रियाओं के लिए `human`/`never` नियम पसंद करें।
 - **फेल क्लोज़्ड।** हर असामान्य पथ (provider अनुपस्थित, क्षमता अंतराल, start अस्वीकृति, timeout, गैर-`completed` stop reason, अनुपस्थित/विकृत निर्णय, ऑडिट-सहसंबंध विफलता) `fallbackPolicy` से हल होता है, डिफ़ॉल्ट `rejected` — और अस्वीकृति मॉडल को ऑडिटेबल कारण लौटाती है। `allow-once` बिना शर्त अनुमति देता है; यह केवल उन असहाय तैनातियों के लिए है जिनके admin वह जोखिम स्वीकारते हैं।
-- **केवल-पठन समीक्षक।** समीक्षक की सतह (`read`/`glob`/`grep`, 0.2.1+ पर preset से या पुराने hosts पर `toolFilter` allow-list से) लिख, संपादित, bash चला, नेटवर्क ला या सौंप नहीं सकती (`maxDepth` = उसकी अपनी गहराई)। उसका सत्र लॉग संग्रहीत और ऑडिटेबल है।
+- **केवल-पठन समीक्षक।** समीक्षक की सतह (`read`/`glob`/`grep`, 0.2.1+ पर preset से या पुराने hosts पर `toolFilter` allow-list से) लिख, संपादित, bash चला, नेटवर्क ला या सौंप नहीं सकती (`maxDepth` = उसकी अपनी गहराई)। उसका सत्र लॉग संग्रहीत और ऑडिटेबल है। केवल-पठन का अर्थ पठन-सीमित **नहीं** है: अगला बिंदु देखें।
+- **समीक्षक की पठन सतह workspace तक सीमित नहीं है।** बंडल preset और `reviewerTools` `read`/`glob`/`grep` एक्सपोज़ करते हैं; DSH का `tool-fs` पठन को workspace तक सीमित नहीं करता, इसलिए समीक्षक बाहर की फ़ाइलें पढ़ सकता है। प्लगइन समीक्षक बच्चे के अपने टूल परिणामों को उसके मॉडल तक पहुँचने से पहले रेडैक्ट करता है (`tools/post-execute`) और निर्णय कारणों को ऑडिट/फ़ीडबैक से पहले रेडैक्ट करता है, पर वे best-effort हैं और host कच्ची `tool/result` पंक्ति post-execute से पहले समीक्षक बच्चे के टिकाऊ सत्र लॉग में लिखता है। ऐसी रूट AI समीक्षा को न दें जिसकी फ़ाइलें आप समीक्षक मॉडल को नहीं दिखा सकते।
 - **संदर्भ-पृथक समीक्षक।** समीक्षक बच्चे के चरण प्रलेखित `agent/pre-step` seam पर फ़िल्टर होते हैं: केवल उसका अपना prompt और अपने केवल-पठन टूल परिणाम उनमें प्रवेश करते हैं। Workspace निर्देश फ़ाइलें (`AGENTS.md` / `CLAUDE.md`) और संदर्भ-इंजेक्ट करने वाले प्लगइन इस seam के नियंत्रित चरण से छोड़ दिए जाते हैं। **host का अपना runtime-context snapshot `agent/pre-step` के बाद loop द्वारा पुनः स्वीकार होता है; firewall उसे नहीं हटाता, इसलिए समीक्षक उसे देखता है।** यह किसी भी subagent provider के अंतर्गत लागू है। फ़िल्टर संदेश स्रोतों पर allow-list है, इसलिए नया source kind घोषित करने वाला प्लगइन भी छोड़ा जाता है।
 - **संवेदनशील तर्क और टूल परिणाम रेडैक्ट होते हैं** (कुंजी-नाम मिलान: `token`, `password`, `api_key`, `Authorization`, क्रेडेंशियल, निजी कुंजियाँ …) समीक्षक prompt में प्रवेश से पहले, और मुक्त-रूप पाठ अतिरिक्त रूप से inline heuristic से गुजरता है जो `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` रूपों और `Bearer`/`Basic` योजनाओं को मास्क करता है — जैसे कोई रहस्य shell कॉल में प्रकट होता है। **टूल-परिणाम पाठ (जैसे `cat .env` या `printenv` का आउटपुट) भी उसी परत से गुजरता है**, साथ में ज्ञात क्रेडेंशियल आकार (`sk-…`, `ghp_…`, `AKIA…`, JWT, PEM ब्लॉक)। प्लगइन समीक्षित तर्क कभी निष्पादित नहीं करता। ये परतें best-effort हैं, रहस्य स्कैनर नहीं: बिना कुंजी और बिना पहचाने आकार का नंगा रहस्य दिख सकता है, इसलिए ऐसे टूल की AI समीक्षा न करें जिनके तर्क या आउटपुट आप मॉडल को दिखाना नहीं चाहेंगे।
 - **हार्ड डिसेबल खुद को समझाते हैं।** `never` टूल या जोखिम नियम नियतात्मक रूप से अस्वीकार करता है और केवल-लॉग `autoReview/rejection` इवेंट दर्ज करता है, फिर अस्वीकृत टूल परिणाम में `[auto-review-never]` मार्कर इंजेक्ट करता है — मॉडल सीखता है कि क्रिया हार्ड-डिसेबल है, दोबारा प्रयास करने के बजाय (invariant-सत्यापित: मार्कर ⟺ इवेंट)।
 - **अस्वीकृति सर्किट ब्रेकर।** एक टर्न में अस्वीकृतियों की एक श्रृंखला ब्रेकर ट्रिप करती है (`consecutiveDenies` / `windowDenies` `windowSize` के भीतर), केवल-लॉग `autoReview/circuit` इवेंट के रूप में दर्ज; बाद के अनुरोध उसकी `action` का पालन करते हैं (`delegate` / `reject` / `abort-turn`)।
-- **समीक्षक संदर्भ प्रस्तुत ट्रांसक्रिप्ट है।** `contextBudget` पहले से प्रस्तुत सत्र सामग्री (user/agent पाठ, टूल-कॉल तर्क, **टूल परिणाम**) समीक्षक को देता है; संवेदनशील मान प्रक्रिया छोड़ने से पहले ऊपर के रेडैक्शन से गुजरते हैं। डिफ़ॉल्ट समान-रूट समीक्षक मॉडल के साथ वह सामग्री एक provider में रहती है; `reviewerModel` को भिन्न provider पर सेट करें केवल तब जब आप वह ट्रांसक्रिप्ट उसे प्रस्तुत करना स्वीकारते हैं।
+- **समीक्षक संदर्भ प्रस्तुत ट्रांसक्रिप्ट है।** `contextBudget` पहले से प्रस्तुत सत्र सामग्री (user/agent पाठ, टूल-कॉल तर्क, **टूल परिणाम**) समीक्षक को देता है; संवेदनशील मान प्रक्रिया छोड़ने से पहले ऊपर के रेडैक्शन से गुजरते हैं। डिफ़ॉल्ट समान-रूट समीक्षक मॉडल के साथ वह सामग्री एक provider में रहती है; `reviewerModel` या `reviewerModelProvider` को भिन्न provider पर सेट करें केवल तब जब आप वह ट्रांसक्रिप्ट उसे प्रस्तुत करना स्वीकारते हैं। ये दोनों फ़ील्ड (साथ में `reviewerBackend`, `reviewerPreset` और `enableByDefault`) Plugins पंक्ति के सेटिंग पेज से जीवंत संपादित होते हैं।
 - **`never` इस परत पर एकतरफ़ा है।** `never` टूल या जोखिम नियम मानव श्रृंखला के अनुरोध देखने से पहले अस्वीकार करता है — lockdown नॉब, डिफ़ॉल्ट नहीं।
+- **Pre-execute supervision वैकल्पिक और केवल-veto है।** `guardAutoAllowed: true` के साथ, host जिस `ai` या `never` कॉल को allow करता, उसकी समीक्षा/veto होती है; base `ask`, `deny` या `cancel` बिना बदलाव लौटता है, इसलिए यह उन कॉलों के लिए मानव श्रृंखला की जगह नहीं ले सकता। supervision समीक्षक वही मॉडल/subagent है और वही बजट/सर्किट लागत देता है। base-allow कॉल में approval reason नहीं होता, इसलिए `field: 'reason'` वाली `riskRules` मेल नहीं खातीं; `toolsPolicy` और `toolName`/`arguments` नियम लागू रहते हैं।
 
 ## अनुमतियाँ और डेटा
 
 - **अनुमतियाँ**: workshop manifest `session:append`, `approval:answer`, `subagent:spawn`, `command:register` और `tools:observe` घोषित करता है।
-- **डेटा**: डिस्क पर कुछ संग्रहीत नहीं; रिपोर्ट ring buffer मेमोरी में और सीमित है। कोई अपना नेटवर्क अनुरोध नहीं।
-- **सत्र लॉग**: `autoReview/*` इवेंट समीक्षक पहचान, निर्णय, कारण, जोखिम और अवधि ले जाते हैं। `appendPluginRecord` एक्सपोज़ करने वाले hosts पर (0.2.2-rc.4+) वे `plugin:dsh-auto-review/*` रिकॉर्ड के रूप में लिखे जाते हैं, envelope का `ignorable: true` मार्कर host स्वयं स्टैम्प करता है, ताकि कोई भी build लॉग लोड करे और पाठक दोनों वर्तनियों को एक ही शब्दावली में मोड़ दें। `Session.append` स्वयं अभी भी मार्कर स्टैम्प नहीं कर सकता (उसका तीसरा पैरामीटर केवल surface इवेंट के लिए `SurfaceIntent` है), और persistence पठन पथ बिना मार्कर के अज्ञात इवेंट प्रकारों को अस्वीकार करता है, इसलिए रिकॉर्ड-लेखक के बिना hosts — जिसमें वह एक्सपोर्ट फिर हटाने वाली 0.2.3-alpha लाइन भी शामिल है — पहले append से पहले पहचाने जाते हैं (peer-संस्करण पूर्व-जाँच) और फेल क्लोज़्ड होते हैं। यदि रिकॉर्ड-लेखक बीच में फेल हो, तो वह रिकॉर्ड मेमोरी मिरर में चला जाता है और शेष प्रक्रिया के लिए सत्र-लॉग ऑडिट बंद रहता है। ऑडिट तब बिना मार्कर के फ़ीडबैक वाले मेमोरी मिरर में उतरता है, ताकि सत्र हर जगह लोड-योग्य रहें।
+- **डेटा**: प्लगइन अपनी फ़ाइलें नहीं लिखता; host `autoReview/*` इवेंट और समीक्षक बच्चे का सत्र लॉग लिखता है। समीक्षक मॉडल कॉल host के LLM/subagent रूट (configured `reviewerModel`/`reviewerModelProvider`) से होते हैं; वैकल्पिक Phocinae backend अपने configured endpoint (डिफ़ॉल्ट loopback) को HTTP अनुरोध करता है। पाँच जीवंत सेटिंग्स host की Settings सेवा profile override के रूप में सहेजती है। रिपोर्ट ring buffer मेमोरी में और सीमित है; PerryLink telemetry नहीं है।
+- **सत्र लॉग**: `autoReview/*` इवेंट समीक्षक पहचान, निर्णय, कारण, जोखिम और अवधि ले जाते हैं। supervision निर्णय वही इवेंट `mode: 'supervision'` के साथ और बिना `approvalId` उपयोग करते हैं; invariant companion यह आकार स्वीकार करता है। `appendPluginRecord` एक्सपोज़ करने वाले hosts पर (0.2.2-rc.4+) वे `plugin:dsh-auto-review/*` रिकॉर्ड के रूप में लिखे जाते हैं, envelope का `ignorable: true` मार्कर host स्वयं स्टैम्प करता है, ताकि कोई भी build लॉग लोड करे और पाठक दोनों वर्तनियों को एक ही शब्दावली में मोड़ दें। `Session.append` स्वयं अभी भी मार्कर स्टैम्प नहीं कर सकता (उसका तीसरा पैरामीटर केवल surface इवेंट के लिए `SurfaceIntent` है), और persistence पठन पथ बिना मार्कर के अज्ञात इवेंट प्रकारों को अस्वीकार करता है, इसलिए रिकॉर्ड-लेखक के बिना hosts — जिसमें वह एक्सपोर्ट फिर हटाने वाली 0.2.3-alpha लाइन भी शामिल है — पहले append से पहले पहचाने जाते हैं (peer-संस्करण पूर्व-जाँच) और फेल क्लोज़्ड होते हैं। यदि रिकॉर्ड-लेखक बीच में फेल हो, तो वह रिकॉर्ड मेमोरी मिरर में चला जाता है और शेष प्रक्रिया के लिए सत्र-लॉग ऑडिट बंद रहता है। ऑडिट तब बिना मार्कर के फ़ीडबैक वाले मेमोरी मिरर में उतरता है, ताकि सत्र हर जगह लोड-योग्य रहें।
 
 ## ज्ञात सीमाएँ
 
+- **सिंक्रोनस सत्र पठन अभी भी उपयोग होता है।** `sessionEvents` async `readEvents()` के बजाय deprecated `Session.snapshotEvents()` को प्राथमिकता देता है; decision/audit/status पथ migrate नहीं हुए हैं। चरणबद्ध योजना [`docs/session-events-migration.md`](docs/session-events-migration.md) में है।
+- **`dsh-eval` पुराने spine demo का उपयोग करता है।** स्वतंत्र मूल्यांकन संयोजन अभी भी `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` माउंट करता है (0.3.0-rc.2 peers overrides से तय); इस पास में row id बदला और built-bin smoke रखा गया, पर इसे 0.3.0-native agent spine पर migrate नहीं किया और rc.2 पर वास्तविक eval case नहीं चलाया गया।
 - **दो भिन्न एक्सपोज़र, दो भिन्न उत्तर — कोई एक दूसरे का विकल्प नहीं।** *इंजेक्टेड* संदर्भ (workspace निर्देश फ़ाइलें, तीसरे-पक्ष प्लगइन इंजेक्शन) किसी भी नए एजेंट सत्र में ताज़ा इंजेक्ट होता है, इसलिए यह `reviewerProvider: fork` और `reviewerProvider: spawn` दोनों के अंतर्गत समीक्षक तक समान रूप से पहुँचता है; host runtime-context snapshot pre-step seam के बाद पुनः स्वीकार होता है और स्पष्ट रूप से firewall के दावे से बाहर है — एक ही अनुरोध पर दोनों में byte-identical मापा गया। `agent/pre-step` स्रोत फ़िल्टर किसी भी provider के अंतर्गत workspace/तीसरे-पक्ष आधा बंद करता है; यह host snapshot को **नहीं** हटाता, जो seam के बाद पुनः स्वीकार होता है। **`spawn` अकेला workspace निर्देशों को समीक्षक से बाहर नहीं रखता।** अलग से, `fork` बच्चे को प्रत्यायोजक सत्र के पूर्ण टर्न से बीजता है: वह इतिहास पहले से बच्चे का अपना लॉग है, किसी चरण में प्रवेश करने वाला संदेश नहीं, इसलिए फ़िल्टर उसे नहीं छू सकता और केवल `spawn` उसे बचाता है, बीच में समीक्षक prompt की अविश्वसनीय-ट्रांसक्रिप्ट बाड़ के साथ। ऊपर के दोनों traces में बीजारोपण ने कोई अतिरिक्त संदेश उत्पन्न नहीं किया, इसलिए उसका व्यावहारिक प्रभाव मात्रात्मक नहीं है।
 - समीक्षक को काम करने वाला LLM रूट चाहिए (डिफ़ॉल्ट रूप से विरासत); उसके बिना हर समीक्षा `fallbackPolicy` पर उतरती है — कभी चुपचाप अनुमति नहीं।
 - `reviewerTools` नाम प्रोफ़ाइल में वैश्विक टूल के रूप में मौजूद होने चाहिए; अज्ञात नाम समीक्षक बच्चे को सबसे पहले बिंदु पर ज़ोर से फेल करता है और fallback पर उतरता है।
@@ -548,21 +563,24 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 ## अन्य DSH प्लगइनों के साथ इंटरऑपरेबिलिटी
 
-**DSH `0.2.1-rc.2`** (वह रनटाइम जिसके लिए यह README प्रकाशित है) और 2026-10-05 को सर्वे किए गए उच्च-स्टार प्लगइन सेट के विरुद्ध सत्यापित।
+**DSH `0.3.0-rc.2`** (निर्भरता ग्राफ़ और परीक्षण सूट; वास्तविक host पर reviewer activation अभी लंबित है) और 2026-10-05 को सर्वे किए गए उच्च-स्टार प्लगइन सेट के विरुद्ध जाँचा गया।
 
 यह प्लगइन अन्य प्लगइनों में **हस्तक्षेप नहीं करता**, उन व्यापक रूप से इंस्टॉल उच्च-स्टार प्लगइनों सहित:
 
 - **कोई टूल-नाम टकराव नहीं।** सभी टूल नेमस्पेस युक्त हैं; कोई भी ऐसा नंगा नाम नहीं लेता जो पहले से किसी अंतर्निहित टूल या अन्य प्लगइन का हो।
 - **कोई सर्विस-की टकराव नहीं।** यह `autoReviewRuntime` प्रदान करता है; वह कुंजी अंतर्निहित seam नहीं है और किसी सर्वे किए गए उच्च-स्टार प्लगइन द्वारा प्रदान नहीं की जाती।
-- **कोई स्लॉट टकराव नहीं।** यह कोई क्लाइंट slot key पंजीकृत नहीं करता, इसलिए `shadows-shipped-ui` सीट के लिए प्रतिस्पर्धा नहीं करता।
+- **कोई अनुचित सीट नहीं।** यह केवल प्रलेखित सार्वजनिक slots पंजीकृत करता है: `conversation.session.header.actions` (id `auto-review`), `conversation.hero.options` (id `auto-review`) और `plugins.row.config` (key `dsh-auto-review#dsh-auto-review`, इस bundle की अनोखी)। यह किसी अंतर्निहित सीट को ओवरशैडो नहीं करता।
 - **कोई HTTP रूट टकराव नहीं।** यह कोई `webServer` प्रीफ़िक्स पंजीकृत नहीं करता।
 - **कोई patch-लेयर टकराव नहीं।** बंडल patch केवल अपनी पंक्ति `insert` करता है; कभी किसी अंतर्निहित पंक्ति का `config` ओवरराइड नहीं करता।
 - **कोई वैश्विक परिवर्तन नहीं।** यह प्रोटोटाइप नहीं बदलता, `process.env` नहीं लिखता, और वैश्विक fetch dispatcher प्रतिस्थापित नहीं करता।
 
-**साझा ईवेंट लिसनर रचना से ही अहस्तक्षेपी हैं।** यह क्रम-संवेदनशील ईवेंट `agent/pre-step`, `approval/request`, `tools/post-execute` को `ctx.on()` से देखता है — Cordis का **ब्रॉडकास्ट** पंजीकरण, जहाँ हर लिसनर चलता है और कोई किसी दूसरे को वंचित नहीं कर सकता। **यहाँ प्रत्येक लिसनर `next()` से डेलिगेट करता है**, इसलिए श्रृंखला कभी शॉर्ट-सर्किट नहीं होती, और बदलाव `next()` के दिए मान पर लागू होता है, उसकी जगह लौटाया नहीं जाता:
+**साझा ईवेंट लिसनर।** यह क्रम-संवेदनशील ईवेंट `agent/pre-step`, `approval/request`, `tools/pre-execute` (वैकल्पिक) और `tools/post-execute` देखता है। Cordis में वैश्विक priority नहीं है: `prepend: true` किसी लिसनर को पहले पंजीकृत लिसनरों से आगे रखता है, पर बाद में `prepend` के साथ पंजीकृत लिसनर फिर भी उसे बाहर से लपेट सकता है, और शुरू हो चुका लिसनर बाद के unload से रद्द नहीं होता। यहाँ हर लिसनर `next()` से डेलिगेट करता है; दो waterfall गेट (approval answerer और वैकल्पिक supervision) केवल अपने अनुरोधों का दावा करते हैं और बाकी सौंपते हैं, इसलिए कोई लिसनर दूसरे को वंचित नहीं करता। pre-step firewall और post-execute injector `next()` के दिए मान को संसाधित करते हैं, उसकी जगह नहीं लौटाते:
 
 - `agent/pre-step` — also used by `dsh-routing-suite` (7000★, 7 listeners), `modlens` (4122★), `dsh-purge` (3317★), `dsh-agent-teams` (1923★), `dsh-context` (1849★).
+- `approval/request` — आधिकारिक approval श्रृंखला; बाद में `prepend` वाला मानव answerer अभी भी इस प्लगइन से पहले चल सकता है।
+- `tools/pre-execute` — वैकल्पिक supervision; यह श्रृंखला को लपेटता है और हर base `ask`/`deny`/`cancel` को बिना बदलाव लौटाता है।
 - `tools/post-execute` — also used by `cc-safety-net` (1576★).
+- **आधिकारिक Auto preset.** जब सत्र का permission preset आधिकारिक Auto हो, तो answerer सौंपता है: यह `permissionPresets.current(session) === 'auto'` पढ़ता है (सेवा तैयार न हो तो अंतिम `permission/preset` इवेंट पर fallback)। यह Auto समीक्षक के लिए प्रतिस्पर्धा नहीं करता; pre-execute supervision गेट भी Auto सत्रों को छोड़ता है। आधिकारिक Auto की पंक्ति `auto-review` है; इस bundle की `dsh-auto-review` है।
 
 स्थैतिक प्रमाण: इस रिपॉज़िटरी पर `dsh-plugin-doctor` के K10–K13 सभी `pass` हैं।
 
@@ -570,8 +588,8 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 | सतह | स्थिति |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.1` (2026-12-12 को सत्यापित): `engines.dsh >=0.2.2-0 <0.4.0-0`; P0 संगतता पथों के regression टेस्ट हैं। |
-| Node | `^22.19.0 \|\| >=24.0.0` |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.2` (निर्भरता ग्राफ़, परीक्षण सूट और scripted मॉडल के साथ real-host contract test, 2026-12-15; वास्तविक provider कॉल नहीं चलाया गया): `engines.dsh >=0.2.2-0 <0.4.0-0`; regression टेस्ट 0.3.x `agent-message` relay और fs-search preset config को कवर करते हैं। |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | प्लेटफ़ॉर्म | सभी (host answerer; वैकल्पिक Web समीक्षा पैनल सत्र-प्रोजेक्शन क्षमता से) |
 | मॉडल | कोई भी जनरेटिव मॉडल (समीक्षक सत्र एजेंट का रूट विरासत में लेता है; `reviewerModel` ओवरराइड करता है), या स्थानीय गैर-जनरेटिव `Phocinae-Largha-150M-v1` निर्णय मॉडल (`reviewerBackend: phocinae`) |
 
@@ -588,7 +606,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 ## डेवलपमेंट
 
 ```sh
-pnpm install                # node ^22.19 || >=24
+pnpm install                # node ^24.22.3 || >=26.13.1
 pnpm run typecheck          # tsc: src + tests against the local harness checkout
 pnpm test                   # vitest: 30 spec files
 pnpm run build              # tsc declarations + tsdown bundles (lib/, incl. the client bundle)

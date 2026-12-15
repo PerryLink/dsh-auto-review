@@ -5,8 +5,23 @@
  * @module dsh-auto-review/config
  */
 
+import type { Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { UiLanguage } from './messages.ts'
+
+/** A plain config value or a live volatile reference from the host Loader. */
+type Live<T> = T | Volatile<T>
+
+/** Whether a config value is a volatile reference. */
+function isVolatile<T>(value: unknown): value is Volatile<T> {
+  return typeof value === 'object' && value !== null && typeof (value as { get?: unknown }).get === 'function'
+}
+
+/** Read a live config value, accepting both the validated Loader shape and a direct plain mount. */
+function readLive<T>(value: Live<T> | undefined, fallback: T): T {
+  if (isVolatile<T>(value)) return value.get() as T
+  return value === undefined ? fallback : value
+}
 
 /**
  * What one approval request does at the auto-review answerer:
@@ -156,6 +171,9 @@ export type FallbackPolicy = 'rejected' | 'delegate' | 'allow-once'
  */
 export type DenyPolicy = 'reject' | 'ask'
 
+/** What a supervision review does when it cannot reach a verdict. */
+export type GuardFallbackPolicy = 'deny' | 'allow'
+
 /**
  * How much of the session transcript the reviewer receives as compact
  * context (the calling session's recent user/assistant messages and tool
@@ -235,13 +253,29 @@ export interface ToolsPolicyConfig {
   overrides: Record<string, ToolReviewPolicy>
 }
 
+/**
+ * The raw config accepted by {@link resolveConfig}: the host's volatile
+ * references or the plain values a direct `ctx.plugin` mount and the unit
+ * tests supply.
+ */
+export type ConfigInput = Omit<Config,
+  'enableByDefault' | 'reviewerBackend' | 'reviewerModel' | 'reviewerModelProvider' | 'reviewerPreset'
+> & {
+  enableByDefault?: Live<boolean>
+  reviewerBackend?: ReviewerBackend | Volatile<ReviewerBackend | undefined>
+  reviewerModel?: string | Volatile<string | undefined>
+  reviewerModelProvider?: string | Volatile<string | undefined>
+  reviewerPreset?: string | Volatile<string | undefined>
+}
+
 /** Raw plugin config — every field optional; {@link Config} supplies the defaults. */
 export interface Config {
   /**
    * Whether sessions start with auto-review enabled. The `/auto-review`
    * command writes a durable per-session override that beats this default.
+   * Volatile: the Settings page can edit it without restarting the plugin.
    */
-  enableByDefault?: boolean
+  enableByDefault?: Volatile<boolean>
   /** Tool policy table (defaults + per-tool overrides). */
   toolsPolicy?: Partial<ToolsPolicyConfig>
   /** Risk rules matched (first match wins) against the request reason before the tool table. */
@@ -257,13 +291,13 @@ export interface Config {
   /**
    * Reviewer Agent Preset id. Unset (the default) lets the plugin register and
    * use its bundled read-only preset (`auto-review-reader`) on hosts that
-   * expose `agentPresets`; set it to override that composition.
+   * expose `agentPresets`; set it to override that composition. Volatile.
    */
-  reviewerPreset?: string
-  /** Reviewer model id; when unset the reviewer inherits the session agent's route. */
-  reviewerModel?: string
-  /** LLM provider route for {@link reviewerModel}; unset inherits the session agent's provider. */
-  reviewerModelProvider?: string
+  reviewerPreset?: Volatile<string | undefined>
+  /** Reviewer model id; when unset the reviewer inherits the session agent's route. Volatile. */
+  reviewerModel?: Volatile<string | undefined>
+  /** LLM provider route for {@link reviewerModel}; unset inherits the session agent's provider. Volatile. */
+  reviewerModelProvider?: Volatile<string | undefined>
   /**
    * Reasoning effort for the generative reviewer: `off` | `low` | `high` | `max`.
    * Unset (the default) inherits the host/model default and sends nothing —
@@ -276,8 +310,9 @@ export interface Config {
    * Which engine answers an `ai`-policy review (see {@link ReviewerBackend}).
    * Unset infers from {@link reviewerModel}: a `Phocinae…` name selects the
    * local decision service, everything else keeps the generative reviewer.
+   * Volatile, like {@link reviewerModel}: the next review resolves both live.
    */
-  reviewerBackend?: ReviewerBackend
+  reviewerBackend?: Volatile<ReviewerBackend | undefined>
   /**
    * Local Phocinae decision-service settings
    * (see {@link PhocinaeConfig}). Relevant only when the resolved backend is
@@ -298,6 +333,23 @@ export interface Config {
   reviewerTools?: string[]
   /** Reviewer failure policy (see {@link FallbackPolicy}). Default `'rejected'`. */
   fallbackPolicy?: FallbackPolicy
+  /**
+   * Opt-in preventive supervision. When true, a tool call the host would
+   * otherwise allow without an approval prompt is mirrored through the
+   * reviewer as a veto-only layer: `ai`-policy calls are reviewed, `never`
+   * policy calls are deterministically denied, and `human` calls are left to
+   * the host. Supervision can only tighten a decision — it never turns an
+   * `ask`/`deny` into an allow, and it never grants an escalation. Default
+   * false.
+   */
+  guardAutoAllowed?: boolean
+  /**
+   * What a supervision review does when the reviewer fails, the per-turn
+   * budget is exhausted, or the circuit breaker is open. `'deny'` (default)
+   * vetoes the call; `'allow'` leaves the host's allow in place. This is
+   * separate from {@link fallbackPolicy}, which governs approval requests.
+   */
+  guardFallbackPolicy?: GuardFallbackPolicy
   /**
    * What a valid reviewer `deny` verdict settles with (see {@link DenyPolicy}).
    * Default `'reject'`: the deny is final and the request is rejected.
@@ -384,6 +436,10 @@ export interface ResolvedConfig {
   readonly reviewerTimeoutMs: number
   readonly reviewerTools: readonly string[]
   readonly fallbackPolicy: FallbackPolicy
+  /** Whether the pre-execute veto-only supervision layer is enabled. */
+  readonly guardAutoAllowed: boolean
+  /** The supervision failure/budget fallback. */
+  readonly guardFallbackPolicy: GuardFallbackPolicy
   /** What a deny verdict settles with; see {@link DenyPolicy}. */
   readonly denyPolicy: DenyPolicy
   readonly maxReviewsPerTurn: number
@@ -434,8 +490,11 @@ export const DEFAULT_DENY_GUIDANCE = 'Do not attempt to work around this denial.
   + 'Choose a materially safer alternative that stays inside your permissions, or ask the user before retrying this action.'
 
 /** Schemastery schema: the loader validates and fills defaults before `apply`. */
-export const Config: z<Config> = z.object({
-  enableByDefault: z.boolean().default(true),
+// The `.volatile()` fields make the inferred schema type reference non-portable
+// cosmokit internals; the documented `z<Config>` surface is the stable public
+// contract (the runtime schema is still the exact object below).
+export const Config = z.object({
+  enableByDefault: z.boolean().default(true).volatile(),
   toolsPolicy: z.object({
     default: POLICY.default('human'),
     overrides: z.dict(POLICY).default({}),
@@ -450,11 +509,11 @@ export const Config: z<Config> = z.object({
   // bundled preset) from an explicit `fork`. `resolveConfig` applies the
   // documented `fork` default for the resolved config.
   reviewerProvider: z.string(),
-  reviewerPreset: z.string(),
-  reviewerModel: z.string(),
-  reviewerModelProvider: z.string(),
+  reviewerPreset: z.string().volatile(),
+  reviewerModel: z.string().volatile(),
+  reviewerModelProvider: z.string().volatile(),
   reviewerReasoningEffort: z.union(['off', 'low', 'high', 'max'] as const),
-  reviewerBackend: REVIEWER_BACKEND,
+  reviewerBackend: REVIEWER_BACKEND.volatile(),
   phocinae: z.object({
     endpoint: z.string(),
     model: z.string(),
@@ -466,6 +525,8 @@ export const Config: z<Config> = z.object({
   reviewerTimeoutMs: z.number().default(60_000),
   reviewerTools: z.array(z.string()).default(['read', 'glob', 'grep']),
   fallbackPolicy: FALLBACK.default('rejected'),
+  guardAutoAllowed: z.boolean().default(false),
+  guardFallbackPolicy: z.union(['deny', 'allow'] as const).default('deny'),
   denyPolicy: DENY.default('reject'),
   maxReviewsPerTurn: z.number().default(10),
   maxFailuresPerTurn: z.number(),
@@ -496,7 +557,7 @@ export const Config: z<Config> = z.object({
   verdictCacheMaxEntries: z.number().default(256),
   language: z.union(['en', 'zh'] as const).default('en'),
   allowUnmarkedAudit: z.boolean().default(false),
-})
+}) as unknown as z<Config>
 
 /**
  * Whether any resolved policy can route a request to the AI reviewer — the
@@ -601,7 +662,7 @@ export function resolvePhocinaeConfig(
  * @throws TypeError on invalid risk-rule regexes, non-positive budgets, or
  *   out-of-range numbers (misconfiguration fails loud).
  */
-export function resolveConfig(config: Config = {}): ResolvedConfig {
+export function resolveConfig(config: ConfigInput = {}): ResolvedConfig {
   if (!Number.isSafeInteger(config.reviewerTimeoutMs ?? 60_000) || (config.reviewerTimeoutMs ?? 60_000) <= 0) {
     throw new TypeError(`reviewerTimeoutMs must be a positive safe integer, got ${String(config.reviewerTimeoutMs)}`)
   }
@@ -644,19 +705,18 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
   if (rawDenyPolicy !== undefined && rawDenyPolicy !== 'reject' && rawDenyPolicy !== 'ask') {
     throw new TypeError(`denyPolicy must be one of "reject", "ask", got ${JSON.stringify(rawDenyPolicy)}`)
   }
-  const rawBackend = config.reviewerBackend
+  const rawBackend = readLive<ReviewerBackend | undefined>(config.reviewerBackend, undefined)
   if (rawBackend !== undefined && rawBackend !== 'agent' && rawBackend !== 'phocinae') {
     throw new TypeError(`reviewerBackend must be one of "agent", "phocinae", got ${JSON.stringify(rawBackend)}`)
   }
+  const reviewerModelValue = readLive<string | undefined>(config.reviewerModel, undefined)
   const rawEffort: unknown = config.reviewerReasoningEffort
   if (rawEffort !== undefined && rawEffort !== 'off' && rawEffort !== 'low' && rawEffort !== 'high' && rawEffort !== 'max') {
     throw new TypeError(`reviewerReasoningEffort must be one of "off", "low", "high", "max", got ${JSON.stringify(rawEffort)}`)
   }
-  // An explicit backend always wins; otherwise a Phocinae model id selects the
-  // local decision service, which makes `reviewerModel: Phocinae-…` sufficient.
-  const reviewerBackend: ReviewerBackend = rawBackend
-    ?? (isPhocinaeModelName(config.reviewerModel) ? 'phocinae' : 'agent')
-  const phocinae = resolvePhocinaeConfig(config.phocinae, config.reviewerModel)
+  // Validate the initial pair; the returned config reads both live so a
+  // Settings edit selects the next review's backend/model without a restart.
+  resolvePhocinaeConfig(config.phocinae, reviewerModelValue)
   const reviewerTools = config.reviewerTools ?? ['read', 'glob', 'grep']
   if (reviewerTools.length === 0) {
     throw new TypeError('reviewerTools must name at least one tool: an empty allow-list would leave the reviewer with no tool face')
@@ -673,7 +733,9 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     return { pattern: rule.pattern, regex, policy: rule.policy, field: rule.field ?? 'reason' }
   })
   return {
-    enableByDefault: config.enableByDefault ?? true,
+    get enableByDefault(): boolean {
+      return readLive(config.enableByDefault, true)
+    },
     toolsPolicy: {
       default: config.toolsPolicy?.default ?? 'human',
       overrides: config.toolsPolicy?.overrides ?? {},
@@ -681,15 +743,28 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     riskRules,
     reviewerProvider: config.reviewerProvider ?? 'fork',
     reviewerProviderExplicit: config.reviewerProvider !== undefined,
-    reviewerPreset: config.reviewerPreset,
-    reviewerModel: config.reviewerModel ?? undefined,
-    reviewerModelProvider: config.reviewerModelProvider ?? undefined,
+    get reviewerPreset(): string | undefined {
+      return readLive<string | undefined>(config.reviewerPreset, undefined)
+    },
+    get reviewerModel(): string | undefined {
+      return readLive<string | undefined>(config.reviewerModel, undefined)
+    },
+    get reviewerModelProvider(): string | undefined {
+      return readLive<string | undefined>(config.reviewerModelProvider, undefined)
+    },
     reviewerReasoningEffort: config.reviewerReasoningEffort,
-    reviewerBackend,
-    phocinae,
+    get reviewerBackend(): ReviewerBackend {
+      const backend = readLive<ReviewerBackend | undefined>(config.reviewerBackend, undefined)
+      return backend ?? (isPhocinaeModelName(readLive<string | undefined>(config.reviewerModel, undefined)) ? 'phocinae' : 'agent')
+    },
+    get phocinae(): ResolvedPhocinaeConfig {
+      return resolvePhocinaeConfig(config.phocinae, readLive<string | undefined>(config.reviewerModel, undefined))
+    },
     reviewerTimeoutMs: config.reviewerTimeoutMs ?? 60_000,
     reviewerTools,
     fallbackPolicy: config.fallbackPolicy ?? 'rejected',
+    guardAutoAllowed: config.guardAutoAllowed ?? false,
+    guardFallbackPolicy: config.guardFallbackPolicy ?? 'deny',
     denyPolicy: config.denyPolicy ?? 'reject',
     maxReviewsPerTurn: config.maxReviewsPerTurn ?? 10,
     maxFailuresPerTurn: config.maxFailuresPerTurn ?? config.maxReviewsPerTurn ?? 10,

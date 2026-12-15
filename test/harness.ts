@@ -17,7 +17,7 @@ import type { SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagen
 import ApprovalService from '@deepseek-ai/dsh-user-approval'
 import type { ReviewerVerdict } from '../src/review.ts'
 import type { ReviewerPresetDefinition } from '../src/reviewer-preset.ts'
-import { createLiveSession } from './session-helpers.ts'
+import { createLiveSession, TestSessionDataService } from './session-helpers.ts'
 
 /** Scripted reviewer behavior for the mock subagent provider. */
 export interface ScriptedReview {
@@ -91,6 +91,7 @@ export interface MockActivationRequest {
 export interface MockActivationSpec extends MockActivationRequest {
   readonly provider: string
   readonly label: string
+  readonly childId?: SessionId
   readonly request: MockActivationRequest
   readonly signal: AbortSignal
   readonly delivery: 'caller'
@@ -200,8 +201,16 @@ export function makeSubagents(
       if (behavior.failStartOnAbort === true && spec.signal.aborted) {
         throw new Error('aborted before publication')
       }
+      if (behavior.onStart !== undefined) {
+        await behavior.onStart({
+          label: spec.label,
+          prompt: spec.prompt ?? [],
+          parent: spec.parent,
+          signal: spec.signal,
+        } as unknown as SubagentStartRequest)
+      }
       return {
-        childId: SessionId('reviewer-activation'),
+        childId: spec.childId ?? SessionId('reviewer-activation'),
         result: settle(spec.signal, behavior),
         dispose: async () => undefined,
       }
@@ -275,6 +284,8 @@ export function makeCommands(): MockCommands {
 /** Mock `ctx.agentPresets` registry: records every definition, returns a disposer. */
 export interface MockAgentPresets {
   register(definition: ReviewerPresetDefinition): Promise<() => Promise<void>>
+  /** Optional registry diagnostic used by the preset-health tests. */
+  resolve?(id?: string): Promise<{ readonly id: string; readonly broken?: string }>
   /** Every definition registered through this mock, in call order. */
   readonly registered: ReviewerPresetDefinition[]
 }
@@ -285,13 +296,16 @@ export interface MockAgentPresets {
  * tests assert the definition the plugin submits and the seam it dispatches.
  * @returns the mock registry and its recorded definitions.
  */
-export function makeAgentPresets(): MockAgentPresets {
+export function makeAgentPresets(options: { readonly broken?: string } = {}): MockAgentPresets {
   const registered: ReviewerPresetDefinition[] = []
   return {
     registered,
     register(definition: ReviewerPresetDefinition): Promise<() => Promise<void>> {
       registered.push(definition)
       return Promise.resolve(async () => undefined)
+    },
+    ...options.broken === undefined ? {} : {
+      resolve: async (id?: string) => ({ id: id ?? '', broken: options.broken as string }),
     },
   }
 }
@@ -305,6 +319,8 @@ export interface Harness {
   readonly subagents: MockSubagents
   readonly llm: MockLlm
   readonly commands: MockCommands
+  /** The mounted plugin's fiber, for disposal/HMR tests. */
+  readonly fiber: { dispose(): Promise<void> }
   /** Everything the mount logged through `ctx.logger.warn`, in order. */
   readonly warnings: string[]
 }
@@ -350,6 +366,7 @@ export async function mountHarness(
   vi.spyOn(ctx.logger, 'warn').mockImplementation((...args: unknown[]) => {
     warnings.push(args.map(argument => String(argument)).join(' '))
   })
+  await ctx.plugin(TestSessionDataService)
   await ctx.plugin(SessionStore)
   // The alpha.4 ApprovalService injects `sessionProjections`; without the registry
   // its fiber stays inactive and `ctx.approval` never resolves.
@@ -372,13 +389,13 @@ export async function mountHarness(
   ctx.provide('tools', {})
   if (options.agentPresets !== undefined) ctx.provide('agentPresets', options.agentPresets as never)
   const plugin = await import('../src/index.ts')
-  await ctx.plugin(plugin as unknown as import('@deepseek-ai/cordis').Plugin, {
+  const fiber = await ctx.plugin(plugin as unknown as import('@deepseek-ai/cordis').Plugin, {
     reviewerProvider: 'mock',
     ...pluginConfig,
   })
   const injected: UserMessage[] = []
   const agent = makeAgent(session, injected)
-  return { ctx, session, agent, injected, subagents, llm, commands, warnings }
+  return { ctx, session, agent, injected, subagents, llm, commands, fiber, warnings }
 }
 
 /** Dispatch the `approval/request` waterfall with a downstream answerer. */
@@ -414,6 +431,19 @@ export async function dispatchAskedApproval(
   })
   const outcome = await dispatchApproval(ctx, request, downstream)
   return { outcome, askedId }
+}
+
+/** Dispatch the `tools/pre-execute` waterfall with a downstream decision. */
+export async function dispatchPreExecute(
+  ctx: Context,
+  exec: unknown,
+  downstream: () => Promise<unknown> = () => Promise.resolve({ kind: 'allow' }),
+): Promise<unknown> {
+  return (ctx.waterfall as unknown as (
+    name: string,
+    execution: unknown,
+    init: () => Promise<unknown>,
+  ) => Promise<unknown>)('tools/pre-execute', exec, downstream)
 }
 
 /** Dispatch the `tools/post-execute` waterfall with a downstream decision. */

@@ -28,58 +28,172 @@
  * child's log, so filtering there keeps the reviewer's own session log an
  * honest record of what it saw.
  *
- * The filter is an ALLOW-LIST over message sources, like `reviewerTools` is an
- * allow-list over tools: a source this module does not know about is dropped,
- * so a plugin that merges a new `MessageSource` kind cannot reach the reviewer
- * by being new.
+ * 0.3.0 changed the source of the initial delegated task from `user` to
+ * `agent-message` (form `relay`, senderSessionId = the delegating session),
+ * and it is no longer a bare prompt: the host prepends a peer-attribution text
+ * block. The firewall therefore identifies the reviewer's own task by CONTENT
+ * (the exact expectation announced before the start), not by a global
+ * source-kind allow-list. `agent-message` is also the ordinary peer channel
+ * (`send_message`, team traffic), so admitting that kind wholesale would let
+ * another agent talk to the reviewer; the expected task text plus its parent
+ * sender are required, and only once per child.
  * @module dsh-auto-review/isolation
  */
 
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-agent'
 import type { ContentBlock, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import { redactReviewerText } from './review.ts'
 
 /**
- * The message sources a reviewer child may see:
+ * Source kinds that may carry reviewer-owned material.
  *
- * - `user` — the reviewer prompt itself, delivered by the subagent driver as
- *   the child's one user message.
- * - `tool` — the results of the read-only tools the reviewer called; dropping
- *   these would blind the reviewer to its own `read`/`glob`/`grep` output.
- *
- * Everything else is injected context: `plugin` covers third-party injections,
- * and out-of-repo producers (the workspace instruction loader among them)
- * declare their own merge-extended `kind`. The loop's runtime-context snapshot
- * is re-admitted after this seam and is NOT removed here.
+ * This is only a coarse classification. `tool` results are always reviewer
+ * material, while `user` (legacy hosts) and `agent-message` (0.2.3+) are
+ * admitted only when they carry the exact initial task announced to the
+ * firewall, and `agent-message` must come from the reviewer's delegating
+ * session. Everything else is injected context.
  */
-export const REVIEWER_MESSAGE_SOURCES: ReadonlySet<string> = new Set(['user', 'tool'])
+export const REVIEWER_MESSAGE_SOURCES: ReadonlySet<string> = new Set(['agent-message', 'tool', 'user'])
+
+/** The host's peer-attribution prefix for a relayed `agent-message`. */
+const RELAY_PREFIX = /^Agent .+ sent a message: $/u
 
 /**
- * Whether one step message is the reviewer's own material rather than context
- * injected around it.
- * @param message - a message proposed for the reviewer child's next step.
- * @returns true when its source is on {@link REVIEWER_MESSAGE_SOURCES}.
+ * Redact the text blocks of a reviewer tool result. The reviewer's `read`
+ * tools are not confined to the workspace and their raw output would
+ * otherwise reach the reviewer model and persist in its session; the same
+ * best-effort redaction used for the parent transcript applies here. Non-text
+ * blocks (the preset disables readImage) pass through.
+ * @param blocks - one content array.
+ * @returns the original array when no text changed, else a redacted copy.
  */
-export function isReviewerOwnedMessage(message: UserMessage): boolean {
-  return REVIEWER_MESSAGE_SOURCES.has(message.source.kind)
+function redactBlocks(blocks: readonly ContentBlock[]): readonly ContentBlock[] {
+  let changed = false
+  const redacted = blocks.map((block) => {
+    if (block.type !== 'text') return block
+    const text = redactReviewerText(block.text)
+    if (text === block.text) return block
+    changed = true
+    return { ...block, text }
+  })
+  return changed ? redacted : blocks
 }
 
-/**
- * Drop every injected-context message from a proposed step.
- * @param messages - the messages the waterfall would let into the step.
- * @returns only the reviewer's own prompt and tool results, in order.
- */
-export function stripInjectedContext(messages: readonly UserMessage[]): UserMessage[] {
-  return messages.filter(message => isReviewerOwnedMessage(message))
+/** Redact one UserMessage's text content for a reviewer child. */
+function redactMessage(message: UserMessage): UserMessage {
+  const content = redactBlocks(message.content)
+  return content === message.content ? message : { ...message, content: content as UserMessage['content'] }
 }
 
-/** The text blocks of a message joined as one string (the correlation key). */
-function messageText(content: readonly ContentBlock[]): string {
+/** The text blocks of a message, in content order. */
+function textBlocks(content: readonly ContentBlock[]): readonly string[] {
   return content
     .filter(block => block.type === 'text')
     .map(block => (block as { text: string }).text)
-    .join('\n')
+}
+
+/** The text blocks joined as one string (legacy prompt matching). */
+function messageText(content: readonly ContentBlock[]): string {
+  return textBlocks(content).join('\n')
+}
+
+/**
+ * The reviewer task carried by a message, if any.
+ *
+ * - Legacy hosts deliver the initial task as a `user` message; its text is the
+ *   prompt itself.
+ * - 0.2.3+ hosts prepend an attribution block to an `agent-message`: the host
+ *   writes `Agent <name> sent a message: `, then our prompt block(s). We keep
+ *   the prompt blocks only, so a host prefix can change only by failing
+ *   closed (the match no longer succeeds) rather than by admitting the wrong
+ *   text.
+ * @param message - one proposed step message.
+ * @returns the task text, or undefined when the message cannot be the reviewer task.
+ */
+export function reviewerPromptText(message: UserMessage): string | undefined {
+  const source = message.source as { kind: string; form?: string }
+  if (source.kind === 'user') return messageText(message.content)
+  if (source.kind !== 'agent-message') return undefined
+  if (source.form !== undefined && source.form !== 'relay') return undefined
+  const blocks = textBlocks(message.content)
+  if (blocks.length < 2) return undefined
+  const prefix = blocks[0] as string
+  if (!RELAY_PREFIX.test(prefix)) return undefined
+  return blocks.slice(1).join('')
+}
+
+/** The sender session of an `agent-message`, when the source carries one. */
+function agentMessageSender(message: UserMessage): SessionId | undefined {
+  const source = message.source as { kind: string; senderSessionId?: SessionId }
+  return source.kind === 'agent-message' ? source.senderSessionId : undefined
+}
+
+/** One announced reviewer task: the initial message a child may receive. */
+interface ReviewerExpectation {
+  /** The exact prompt the child was started with. */
+  readonly promptText: string
+  /** The delegating agent's session; relayed messages must come from it. */
+  readonly parentSessionId: SessionId
+  /** Children currently recognized as running this expectation. */
+  readonly childIds: Set<SessionId>
+}
+
+/** One reviewer child recognized by the firewall. */
+interface ReviewerChildState {
+  readonly expectation: ReviewerExpectation
+  /** Whether the reviewer's initial task has already been admitted. */
+  promptAdmitted: boolean
+}
+
+/** A running reviewer child registered with the firewall. */
+export interface ReviewerReservation {
+  /** The child id reserved before the start call, when the provider can honor one. */
+  readonly childId?: SessionId
+  /**
+   * Bind the child id the host actually published (it may differ from a
+   * reserved id on providers that allocate their own identity).
+   * @param childId - the published reviewer child.
+   */
+  bind(childId: SessionId): void
+  /**
+   * Forget this reservation and every child it registered. Call when the run
+   * settles, including on start failure or timeout.
+   */
+  dispose(): void
+}
+
+/**
+ * Whether one step message is reviewer-owned material.
+ *
+ * `tool` results belong to the reviewer. A `user`/`agent-message` message is
+ * owned only when it carries the announced initial prompt; callers that do
+ * not have the expectation must pass no prompt and receive `false`. The
+ * runtime firewall uses {@link ReviewerChildren.filterMessages}, which also
+ * enforces the once-only rule and the relay sender.
+ * @param message - a message proposed for the reviewer child's next step.
+ * @param promptText - the expected initial task, when the caller has it.
+ * @returns true when the message is reviewer-owned under those inputs.
+ */
+export function isReviewerOwnedMessage(message: UserMessage, promptText?: string): boolean {
+  const kind = (message.source as { kind: string }).kind
+  if (kind === 'tool') return true
+  if (promptText === undefined) return false
+  return reviewerPromptText(message) === promptText
+}
+
+/**
+ * Drop every context message from a proposed step using only the prompt text.
+ *
+ * Kept as a pure helper for callers that already know the expected prompt.
+ * The runtime uses {@link ReviewerChildren.filterMessages}, which additionally
+ * admits the initial task once and checks the relay sender.
+ * @param messages - the messages the waterfall would let into the step.
+ * @param promptText - the reviewer task, when the caller has it.
+ * @returns only reviewer-owned messages, in order.
+ */
+export function stripInjectedContext(messages: readonly UserMessage[], promptText?: string): UserMessage[] {
+  return messages.filter(message => isReviewerOwnedMessage(message, promptText))
 }
 
 /**
@@ -87,69 +201,147 @@ function messageText(content: readonly ContentBlock[]): string {
  * the answerer can delegate their own approval asks (anti-recursion) and the
  * firewall knows whose steps to filter.
  *
- * A reviewer child is recognized TWICE, because its id and its first step race
- * each other. `ctx.subagents.start` only resolves the child's session id after
- * the in-process driver has already delivered the prompt and woken the child's
- * loop, so a firewall keyed on the id alone could miss the very first step —
- * the one that carries the injected workspace instructions. {@link expect}
- * therefore registers the exact prompt text BEFORE the start call, and
- * {@link claims} latches the child's id the first time it sees that prompt
- * claimed into a step. The id path takes over for every later step, whose
- * claimed messages are tool results rather than the prompt.
+ * A reviewer child is recognized by an id when the provider honors a reserved
+ * `childId`, or by its announced task text otherwise. The id is registered
+ * BEFORE the start call when the caller supplies one, so the first step (which
+ * races the start resolution) is already identified. The content fallback is
+ * retained for providers that allocate the child id themselves; it matches
+ * the relayed `agent-message` task as well as the legacy `user` task.
  */
 export class ReviewerChildren {
   /** Reviewer child sessions currently under review, by id. */
-  private readonly sessions = new Set<SessionId>()
+  private readonly children = new Map<SessionId, ReviewerChildState>()
 
-  /** Prompt texts of reviewer children whose start has not resolved yet. */
-  private readonly pendingPrompts = new Set<string>()
+  /** Announced tasks whose child id is not known yet (or may still arrive). */
+  private readonly expectations = new Set<ReviewerExpectation>()
 
   /**
-   * Announce a reviewer child about to be started, by the exact prompt text
-   * it will be given.
-   * @param promptText - the built reviewer prompt.
-   * @returns a disposer that withdraws the announcement (call it when the run
-   *   settles; the id latched by {@link claims} keeps identifying the child).
+   * Announce a reviewer child about to be started.
+   * @param promptText - the exact task the child will be given.
+   * @param parentSessionId - the delegating agent's session id.
+   * @param childId - an id reserved for the child before the start call, when
+   *   the provider honors one.
+   * @returns a reservation whose `bind` links the published id and whose
+   *   `dispose` forgets every child registered for this task.
    */
-  expect(promptText: string): () => void {
-    this.pendingPrompts.add(promptText)
-    return () => {
-      this.pendingPrompts.delete(promptText)
+  expect(promptText: string, parentSessionId: SessionId, childId?: SessionId): ReviewerReservation {
+    const expectation: ReviewerExpectation = { promptText, parentSessionId, childIds: new Set() }
+    this.expectations.add(expectation)
+    if (childId !== undefined) this.attach(childId, expectation)
+    let disposed = false
+    return {
+      ...(childId === undefined ? {} : { childId }),
+      bind: (published: SessionId): void => {
+        if (disposed) return
+        this.attach(published, expectation)
+      },
+      dispose: (): void => {
+        if (disposed) return
+        disposed = true
+        this.expectations.delete(expectation)
+        for (const id of expectation.childIds) {
+          const child = this.children.get(id)
+          if (child?.expectation === expectation) this.children.delete(id)
+        }
+        expectation.childIds.clear()
+      },
     }
   }
 
-  /** Record a reviewer child's session id once the start resolved it. */
-  add(id: SessionId): void {
-    this.sessions.add(id)
-  }
-
-  /** Forget a settled reviewer child. */
-  delete(id: SessionId): void {
-    this.sessions.delete(id)
+  /** Attach one child id to an expectation, without overwriting another review. */
+  private attach(id: SessionId, expectation: ReviewerExpectation): void {
+    const existing = this.children.get(id)
+    if (existing !== undefined) {
+      if (existing.expectation === expectation) expectation.childIds.add(id)
+      return
+    }
+    expectation.childIds.add(id)
+    this.children.set(id, { expectation, promptAdmitted: false })
   }
 
   /** Whether `id` is a live reviewer child (the answerer's anti-recursion test). */
   has(id: SessionId): boolean {
-    return this.sessions.has(id)
+    return this.children.has(id)
+  }
+
+  /**
+   * Forget a settled reviewer child.
+   * @param id - the child id to remove.
+   */
+  delete(id: SessionId): void {
+    const child = this.children.get(id)
+    if (child === undefined) return
+    this.children.delete(id)
+    child.expectation.childIds.delete(id)
   }
 
   /**
    * Whether a proposed step belongs to a reviewer child, latching the child's
-   * id the first time its announced prompt is recognized.
+   * id the first time its announced task is recognized.
+   *
+   * A task is recognized by the exact text plus its source rules: a legacy
+   * `user` task, or a relayed `agent-message` from the declared parent. When
+   * the parent header is present, it must also match `parentSessionId`.
    * @param agent - the agent proposing the step.
    * @param messages - the messages claimed from its inbox for that step.
    * @returns true when the step is a reviewer child's.
    */
   claims(agent: Agent, messages: readonly UserMessage[]): boolean {
-    if (this.sessions.has(agent.id)) return true
-    if (this.pendingPrompts.size === 0) return false
-    for (const message of messages) {
-      if (message.source.kind !== 'user') continue
-      if (!this.pendingPrompts.has(messageText(message.content))) continue
-      this.sessions.add(agent.id)
-      return true
+    if (this.children.has(agent.id)) return true
+    if (this.expectations.size === 0) return false
+    const parentSessionId = (agent.session.header as { parentSession?: SessionId }).parentSession
+    let claimed: ReviewerExpectation | undefined
+    for (const expectation of this.expectations) {
+      if (parentSessionId !== undefined && parentSessionId !== expectation.parentSessionId) continue
+      if (!messages.some(message => this.matchesPrompt(message, expectation))) continue
+      // Prefer a task no other child has claimed yet; with concurrent
+      // identical prompts this keeps each child on its own reservation.
+      if (expectation.childIds.size === 0) {
+        claimed = expectation
+        break
+      }
+      claimed ??= expectation
     }
-    return false
+    if (claimed === undefined) return false
+    this.attach(agent.id, claimed)
+    return true
+  }
+
+  /** Whether one message carries the exact announced task, with its source rules. */
+  private matchesPrompt(message: UserMessage, expectation: ReviewerExpectation): boolean {
+    if (reviewerPromptText(message) !== expectation.promptText) return false
+    const sender = agentMessageSender(message)
+    return sender === undefined || sender === expectation.parentSessionId
+  }
+
+  /**
+   * Keep only the reviewer's own messages for one proposed step: the initial
+   * task (once) and its tool results. Everything else is dropped.
+   *
+   * The task source is matched by content and, for `agent-message`, by the
+   * declaring parent. This is the content firewall behind the source list.
+   * @param agent - the reviewer child.
+   * @param messages - the messages the waterfall would let into the step.
+   * @returns the reviewer-owned messages, in order.
+   */
+  filterMessages(agent: Agent, messages: readonly UserMessage[]): UserMessage[] {
+    const child = this.children.get(agent.id)
+    if (child === undefined) return [...messages]
+    const kept: UserMessage[] = []
+    for (const message of messages) {
+      const kind = (message.source as { kind: string }).kind
+      if (kind === 'tool') {
+        // The reviewer's own reads are its evidence, not a reason to send raw
+        // credentials to the reviewer provider or its session log.
+        kept.push(redactMessage(message))
+        continue
+      }
+      if (child.promptAdmitted) continue
+      if (!this.matchesPrompt(message, child.expectation)) continue
+      child.promptAdmitted = true
+      kept.push(message)
+    }
+    return kept
   }
 }
 
@@ -172,12 +364,12 @@ export async function guardReviewerContext(
   payload: { agent: Agent; messages: UserMessage[] },
   next: () => Promise<PreStepDecision>,
 ): Promise<PreStepDecision> {
-  // Claimed BEFORE the chain runs: the prompt that identifies a first step is
+  // Claimed BEFORE the chain runs: the task that identifies a first step is
   // what the loop took out of the inbox, not what the chain adds around it.
   const reviewer = children.claims(payload.agent, payload.messages)
   const decision = await next()
   if (!reviewer || decision.kind !== 'enter') return decision
-  const kept = stripInjectedContext(decision.messages)
+  const kept = children.filterMessages(payload.agent, decision.messages)
   if (kept.length === decision.messages.length) return decision
   return { ...decision, messages: kept }
 }

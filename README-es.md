@@ -10,7 +10,7 @@
 
 Aprobación con IA de segundo modelo para DeepSeek Harness: cuando una acción cruza el límite del sandbox, un subagente revisor de solo lectura lee la evidencia y devuelve un veredicto con su razón, con cierre en fallo por defecto. En DSH 0.2.1+ el plugin registra de fábrica un Agent Preset de solo lectura; si el host no puede registrar presets, la revisión degrada a una llamada sin herramientas y lo indica en `/auto-review status` (`degraded: true`).
 
-Última verificación: DeepSeek Harness `dsh-v0.3.0-rc.1` (2026-12-12).
+Última comprobación: DeepSeek Harness `dsh-v0.3.0-rc.2` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-15); no se ejecuta una llamada real a un provider.
 
 [Instalar](#instalación-en-tres-pasos) · [Configuración](#configuración) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -18,7 +18,7 @@ Aprobación con IA de segundo modelo para DeepSeek Harness: cuando una acción c
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibilidad)
 [![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933?style=flat-square&labelColor=2B3245)](#compatibilidad)
+[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#compatibilidad)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
@@ -67,11 +67,13 @@ Cuando una acción cruza el límite del sandbox, `dsh-auto-review` entrega la de
 
    La compilación aislada de `prepare` del canal git necesita las claves `allowBuilds` que el CLI de `dsh` imprime para `dsh-auto-review`; cuando `dsh plugin add` se detiene en `ERR_PNPM_IGNORED_BUILDS` por `koffi` / `node-pty` (traídos por el harness de evaluación), ejecuta `pnpm approve-builds` para aprobar esos scripts de compilación.
 
+   > **Migración de row id (Unreleased):** la fila del bundle ahora es `dsh-auto-review` (antes `auto-review`) para no colisionar con la fila del plugin oficial Auto. Actualiza cualquier patch de perfil o override dirigido por id que aún nombre `auto-review`; el comando `/auto-review` y el nombre de servicio del plugin no cambian. La fila opcional de invariant es `dsh-auto-review-invariant`.
+
 2. **Configuración mínima** (funciona con los valores por defecto; el parche incluido revisa con IA `bash`, `write`, `pwsh` y `powershell`):
 
    ```yaml
    - insert:
-       - id: auto-review
+       - id: dsh-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -91,7 +93,7 @@ Cuando una acción cruza el límite del sandbox, `dsh-auto-review` entrega la de
 3. **Verifica que se monta**:
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
    ```
 
    ```
@@ -195,15 +197,18 @@ No recent denial #2 in this session (0 recorded).
         → approval/decided (session events, log-only, invariant-checked)
 ```
 
-**Orden de composición.** El answerer se ejecuta en su posición de registro en la cascada: si un answerer de UI humana se compone ANTES de la fila `auto-review`, los humanos responden primero y el revisor solo ve lo que se delega aguas abajo. Verifícalo con `dsh --profile <name> --dump-config` y coloca la fila `auto-review` antes de tus filas de answerer humano cuando quieras que las herramientas de política ai se enruten primero al revisor.
+**Orden de composición.** El answerer se registra en la cascada `approval/request` con `prepend: true`, así que la posición de la fila `dsh-auto-review` en el perfil no pone por sí sola a un answerer humano delante. Cordis 4.2 no tiene prioridad global: un listener registrado después con `prepend` puede envolverlo por fuera, y uno que ya arrancó no se cancela con una descarga posterior. Verifica el orden real con `dsh --profile <name> --dump-config`. El row id del bundle es `dsh-auto-review` (la fila del plugin oficial Auto es `auto-review`); el comando `/auto-review` no cambia.
 
 ## Herramientas y superficies
 
 | Superficie | Tipo | Notas |
 |---|---|---|
-| `auto-review` | answerer | Answerer de la cascada `approval/request` — reclama solicitudes de política `ai`, delega el resto con `next()` |
+| `dsh-auto-review` | fila del bundle / answerer | Answerer de la cascada `approval/request` — reclama solicitudes de política `ai`, delega el resto con `next()`; el row id es único frente a la fila oficial de Auto |
 | `/auto-review` | comando | `on\|off\|status\|approve [n]` — anulación durable por sesión, presupuestos y estadísticas acumuladas |
 | Inyección de razón de denegación | listener | `tools/post-execute` — razones de veredicto / fallback / `never` devueltas al resultado de la herramienta denegada |
+| `tools/pre-execute` | listener (opcional) | Supervisión preventiva (`guardAutoAllowed`): las llamadas base-allow se revisan como veto; un `ask`/`deny` posterior se devuelve sin cambios |
+| `plugins.row.config` | cliente | Página de ajustes para los cinco campos volátiles, key `dsh-auto-review#dsh-auto-review` |
+| `conversation.hero.options` | cliente | Interruptor compacto en una sesión en blanco |
 | `autoReview` | proyección de sesión | Plegada desde los eventos solo-registro `autoReview/*` |
 | Panel web de revisión | cliente | Acción en la cabecera de sesión: interruptor, presupuestos, estadísticas, veredictos recientes, aprobación de un solo uso |
 | `dsh-eval` | CLI | Motor de evaluación de agentes basado en YAML (`bin/dsh-eval.mjs`) |
@@ -226,6 +231,8 @@ Cómo está conectado:
 - El host registra una **proyección de sesión** `autoReview` (plegada desde los eventos solo-registro `autoReview/*`) y la sirve a través del canal de proyección de sesión.
 - La mitad del navegador es un **módulo cliente** (auto-descubierto desde la declaración `dsh.client`) registrado en el asiento `conversation.session.header.actions`.
 - No se necesitan filas de parche adicionales: el panel se carga siempre que el plugin esté instalado en un perfil cuya compilación web proporcione la capacidad de proyección de sesión (el perfil web lo hace). Sin esa capacidad, el panel se declara no disponible; el answerer no se ve afectado.
+
+La mitad del navegador también registra una página de configuración de fila (`plugins.row.config`, key `dsh-auto-review#dsh-auto-review`) para los cinco campos en vivo — activado por defecto, motor, modelo, proveedor del modelo y preset — y un interruptor compacto en el hero de una sesión en blanco (`conversation.hero.options`). La página escribe el override del perfil a través del servicio Settings del host y la siguiente revisión lo lee en vivo; la página auto-generada del host para la fila se suprime para que haya un solo editor.
 
 El panel lee solo valores completos de proyección — nunca recibe el flujo crudo de eventos de sesión.
 
@@ -364,10 +371,12 @@ Claves más usadas:
 | `reviewerBackend` | `agent` | Motor del revisor: `agent` (el revisor generativo) o `phocinae` (el servicio local de decisión no generativo). Sin definir se infiere de `reviewerModel`: un id `Phocinae…` selecciona `phocinae` |
 | `phocinae.minConfidence` | `0.45` | Piso de confianza calibrada para un `allow`; un allow dudoso pasa por `fallbackPolicy` en vez de conceder |
 | `fallbackPolicy` | `rejected` | Ante fallo del revisor: `rejected` (cierre en fallo) / `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | Supervisión pre-ejecución opcional: una llamada que el host permitiría se revisa como veto — `ai` se revisa, `never` se deniega de forma determinista, `human` no se toca. Solo endurece, nunca relaja `ask`/`deny` |
+| `guardFallbackPolicy` | `deny` | Fallback de la supervisión si el revisor falla, el presupuesto se agota o el circuito está abierto: `deny` (cierre en fallo) / `allow` (deja la autorización del host). Independiente de `fallbackPolicy` |
 | `reviewerTimeoutMs` | `60000` | Plazo del veredicto; al vencer se aplica la política de fallback |
 
 <details>
-<summary>Tabla de configuración completa (34 claves)</summary>
+<summary>Tabla de configuración completa (36 claves)</summary>
 
 | Clave | Por defecto | Significado |
 |---|---|---|
@@ -390,6 +399,8 @@ Claves más usadas:
 | `reviewerTimeoutMs` | `60000` | Plazo del veredicto; al vencer se aplica la política de fallback |
 | `reviewerTools` | `[read, glob, grep]` | Lista blanca de herramientas en la costura `start` antigua (debe ser no vacía); la ruta activation la limita un Agent Preset, y el incluido `auto-review-reader` está fijado a `read`/`glob`/`grep` — usa un `reviewerPreset` explícito para otra superficie |
 | `fallbackPolicy` | `rejected` | Ante fallo del revisor: `rejected` (cierre en fallo) / `delegate` / `allow-once` |
+| `guardAutoAllowed` | `false` | Supervisión pre-ejecución opcional: una llamada que el host permitiría se revisa como veto — `ai` se revisa, `never` se deniega de forma determinista, `human` no se toca. Solo endurece, nunca relaja `ask`/`deny` |
+| `guardFallbackPolicy` | `deny` | Fallback de la supervisión si el revisor falla, el presupuesto se agota o el circuito está abierto: `deny` (cierre en fallo) / `allow` (deja la autorización del host). Independiente de `fallbackPolicy` |
 | `denyPolicy` | `reject` | Veredicto de denegación del revisor: `reject` (rechazo final, por defecto) / `ask` (continúa a la cadena de aprobación humana; el veredicto se audita igualmente, sin `outcome`, y no se inyecta la razón de la denegación) |
 | `maxReviewsPerTurn` | `10` | Presupuesto de veredictos de IA reales por turno abierto; superado, las solicitudes delegan |
 | `maxFailuresPerTurn` | `10` | Presupuesto de fallos del revisor por turno abierto (por defecto igual a `maxReviewsPerTurn`) |
@@ -436,7 +447,7 @@ Ejemplo (forma completa anotada: `fixtures/config/config-full.yaml`):
 
 ```yaml
 - insert:
-    - id: auto-review
+    - id: dsh-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -455,12 +466,12 @@ Ejemplo (forma completa anotada: `fixtures/config/config-full.yaml`):
 
 ### De dónde sale realmente la configuración
 
-**`~/.dsh/settings.yaml` NO es una fuente de configuración para este plugin.** Un bloque `auto-review:` allí no tiene efecto ni produce aviso alguno: como todo plugin-función de DSH, `dsh-auto-review` recibe su `Config` de la fila con la que el loader lo monta — la capa de parches cordis del perfil. (Algunos otros plugins de DSH sí leen además el servicio de settings, así que la inconsistencia es fácil de sufrir y el síntoma es indistinguible de que el revisor simplemente deniegue.)
+**`~/.dsh/settings.yaml` no es una fuente de configuración estática para este plugin, pero los cinco campos en vivo sí pasan por el servicio Settings del host.** Un bloque `auto-review:` en el antiguo `~/.dsh/settings.yaml` sigue sin efecto y sin aviso: el `Config` estático viene de la fila con la que el loader lo monta — la capa de parches cordis del perfil. `enableByDefault`, `reviewerBackend`, `reviewerModel`, `reviewerModelProvider` y `reviewerPreset` son volátiles y se editan en vivo en la página de la fila en Plugins; esa página escribe overrides de campo en el perfil mediante el servicio Settings del host y la siguiente revisión los lee de inmediato. Los demás campos siguen en la fila/patch.
 
 Pon la configuración en el `cordis.patch.yml` de tu perfil. Una **anulación dirigida por id reemplaza la fila de config entera**, así que reafirma cada clave que necesites — omitir `toolsPolicy` devuelve `bash`/`write` al valor por defecto del esquema, `human`, y el revisor deja de ejecutarse por completo:
 
 ```yaml
-- id: auto-review
+- id: dsh-auto-review
   config:
     toolsPolicy:
       overrides: { bash: ai, write: ai }
@@ -472,7 +483,7 @@ Pon la configuración en el `cordis.patch.yml` de tu perfil. Una **anulación di
 <details>
 <summary>¿Dónde va la configuración? ¿Por qué un bloque <code>auto-review:</code> en <code>~/.dsh/settings.yaml</code> no hace nada?</summary>
 
-`~/.dsh/settings.yaml` no es una fuente de configuración para este plugin — un bloque allí no tiene efecto ni produce aviso. Como todo plugin-función de DSH, `dsh-auto-review` recibe su `Config` de la capa de parches cordis del perfil (`cordis.patch.yml`). Ojo: una anulación dirigida por id reemplaza la fila entera — omitir `toolsPolicy` devuelve `bash`/`write` al valor por defecto `human` y el revisor deja de ejecutarse; repite cada clave que necesites.
+La configuración estática sigue viniendo de la capa de parches cordis del perfil (`cordis.patch.yml`); un bloque `auto-review:` en el antiguo `~/.dsh/settings.yaml` no tiene efecto ni aviso. Los cinco campos volátiles se editan en vivo en la página de la fila en Plugins (el servicio Settings del host escribe overrides del perfil); los demás campos van en la fila/patch. Ojo: una anulación dirigida por id reemplaza la fila entera — omitir `toolsPolicy` devuelve `bash`/`write` al valor por defecto `human` y el revisor deja de ejecutarse; repite cada clave que necesites.
 
 </details>
 
@@ -493,14 +504,14 @@ Sí, en un host 0.2.1+ que ofrezca el servicio `agentPresets` y un provider capa
 <details>
 <summary>¿Dónde se guardan mis datos? ¿Sale algo de la máquina?</summary>
 
-El plugin no hace peticiones de red propias y no escribe nada en disco; el búfer circular de informes está en memoria y acotado. Los veredictos y rechazos se añaden como eventos de sesión solo-registro `autoReview/*` (como eventos `autoReview/*`, o como registros `plugin:dsh-auto-review/*` cuando el host expone `appendPluginRecord`, que estampa él mismo el `ignorable: true` del sobre; los hosts sin ninguno de los dos escritores se detectan antes del primer append y degradan a un espejo en memoria, y si el escritor de registros falla a mitad de vuelo ese registro pasa al espejo en memoria mientras la auditoría del registro de sesión queda deshabilitada por el resto del proceso). Los argumentos de herramienta, **el texto de los resultados de herramientas** y el texto de usuario/agente que entran en el prompt del revisor se redactan por nombre de clave, heurística en línea y formas de credencial conocidas (`sk-…`, PAT de GitHub, claves AWS/Google, JWT, claves PEM…): mejor esfuerzo, no un escáner. El backend Phocinae solo envía el texto del comando (redactado) a un endpoint loopback — nunca la razón, la transcripción ni la ruta del workspace; un endpoint remoto exige `phocinae.allowRemoteEndpoint` explícito.
+El plugin no envía telemetría a PerryLink ni escribe archivos arbitrarios; añade veredictos y rechazos al registro de sesión del host como eventos solo-registro `autoReview/*` (o registros `plugin:dsh-auto-review/*` en hosts que exponen `appendPluginRecord`; los hosts sin ese escritor degradan a un espejo en memoria y feedback sin marcador, como se describe abajo). Las llamadas al modelo revisor usan la ruta LLM/subagente del host; si `reviewerModel`/`reviewerModelProvider` eligen otro proveedor, el prompt del revisor — incluida la transcripción compacta y la evidencia de las propias herramientas del revisor, ambas redactadas con mejor esfuerzo — se envía a ese proveedor. El backend opcional Phocinae hace una petición HTTP a su endpoint configurado (loopback por defecto; un endpoint remoto exige `phocinae.allowRemoteEndpoint`) y envía solo el texto del comando redactado. Los cinco ajustes en vivo se guardan por el servicio Settings del host como overrides del perfil. Los argumentos de herramienta, **el texto de los resultados de herramientas** y el texto de usuario/agente se redactan por nombre de clave, heurística en línea y formas de credencial conocidas (`sk-…`, PAT de GitHub, claves AWS/Google, JWT, claves PEM…): mejor esfuerzo, no un escáner. El búfer circular de informes está en memoria y acotado. La superficie de lectura del revisor sin confinamiento al workspace se describe en «Límites de seguridad».
 
 </details>
 
 <details>
 <summary>¿Pelean con otros plugins o con la UI de aprobación humana por la cadena?</summary>
 
-No. El answerer solo reclama las solicitudes de política `ai` y delega todo lo demás vía `next()` — el flujo de aprobación humana nunca se cortocircuita; verifica el orden de composición con `dsh --profile <name> --dump-config`. El argumento punto por punto está en «Interoperabilidad con otros plugins de DSH».
+No reclama solicitudes que no le pertenecen. El answerer solo reclama una sesión activa cuya política resuelta es `ai`; todo lo demás delega vía `next()`. Una solicitud `ai` reclamada la resuelve el revisor — eso significa la política `ai` —, así que ya no llega a un humano; la política `human`, las sesiones desactivadas, el agotamiento de presupuesto/circuito, las solicitudes del propio hijo revisor y las sesiones del preset oficial Auto no se reclaman. El answerer se registra con `prepend: true`, pero Cordis 4.2 no tiene prioridad global: un listener posterior con `prepend` puede envolverlo por fuera. Verifica el orden cargado con `dsh --profile <name> --dump-config`. Ver «Interoperabilidad».
 
 </details>
 
@@ -515,22 +526,26 @@ El revisor generativo es un subagente de solo lectura por solicitud de política
 
 - **El revisor es un modelo.** Sus veredictos son política consultiva, no un núcleo de seguridad; prefiere reglas `human`/`never` para operaciones irreversibles.
 - **Cierre en fallo.** Cada camino anómalo (proveedor ausente, carencias de capacidad, rechazo al iniciar, timeout, razón de parada no `completed`, veredicto ausente/malformado, fallo de correlación de auditoría) se resuelve con `fallbackPolicy`, por defecto `rejected` — y el rechazo devuelve una razón auditable al modelo. `allow-once` concede incondicionalmente; existe solo para despliegues desatendidos cuyo administrador acepta ese riesgo.
-- **Revisor de solo lectura.** La superficie del revisor (`read`/`glob`/`grep`, ya sea por preset en 0.2.1+ o por la lista blanca `toolFilter` en hosts antiguos) no puede escribir, editar, ejecutar bash, acceder a la red ni delegar (`maxDepth` = su propia profundidad). Su registro de sesión se persiste y es auditable.
+- **Revisor de solo lectura.** La superficie del revisor (`read`/`glob`/`grep`, ya sea por preset en 0.2.1+ o por la lista blanca `toolFilter` en hosts antiguos) no puede escribir, editar, ejecutar bash, acceder a la red ni delegar (`maxDepth` = su propia profundidad). Su registro de sesión se persiste y es auditable. Solo lectura **no** significa lectura confinada: ver el siguiente punto.
+- **La superficie de lectura del revisor no está confinada al workspace.** El preset incluido y `reviewerTools` exponen `read`/`glob`/`grep`; el `tool-fs` de DSH no restringe la lectura al workspace, así que el revisor puede leer archivos fuera de él. El plugin redacta los resultados de las propias herramientas del hijo revisor antes de que lleguen a su modelo (en `tools/post-execute`) y redacta las razones del veredicto antes de auditoría/feedback, pero son de mejor esfuerzo y el host escribe la fila cruda `tool/result` en el registro durable del hijo revisor antes del post-execute. No entregues a AI review una raíz cuyos archivos no puedas mostrar al modelo revisor.
 - **Revisor aislado del contexto.** Los pasos del hijo revisor se filtran en la costura oficial `agent/pre-step`: solo entran su propio prompt y los resultados de sus propias herramientas de solo lectura. Los archivos de instrucciones del espacio de trabajo (`AGENTS.md` / `CLAUDE.md`) y los plugins que inyectan contexto se descartan en esa costura; **la instantánea de contexto de ejecución del propio harness se re-admite después de `agent/pre-step`, el firewall no la elimina y el revisor la ve.** Esto vale con CUALQUIERA de los proveedores de subagente — esos productores inyectan de nuevo en cada sesión de agente, así que lo que los cierra es el filtro y no la elección de proveedor. La lista blanca es por ORIGEN del mensaje, así que un plugin que declare un origen nuevo también se descarta.
 - **Los argumentos sensibles y los resultados de herramientas se redactan** (coincidencia por nombre de clave: `token`, `password`, `api_key`, `Authorization`, credenciales, claves privadas …) antes de entrar en el prompt del revisor, y un texto libre pasa además por una heurística en línea que enmascara las formas `KEY=VALUE` / `KEY: VALUE` / `--flag VALUE` y los esquemas `Bearer`/`Basic` — que es como suele aparecer un secreto en una llamada de shell. **El texto de los resultados (por ejemplo la salida de `cat .env` o `printenv`) pasa por la misma capa**, más formas de credencial conocidas (`sk-…`, `ghp_…`, `AKIA…`, JWT, bloques PEM). El plugin nunca ejecuta los argumentos revisados. Estas capas son de mejor esfuerzo, no un escáner: un secreto sin clave al lado y sin forma reconocible puede seguir visible, así que no revises con IA herramientas cuyos valores u output no te puedas permitir mostrar a un modelo.
 - **Las desactivaciones duras se explican a sí mismas.** Una herramienta o regla de riesgo `never` rechaza de forma determinista Y registra un evento solo-registro `autoReview/rejection`, y luego inyecta un marcador `[auto-review-never]` en el resultado de la herramienta denegada — el modelo aprende que la acción está duramente desactivada en lugar de reintentarla (verificado por invariant: marcador ⟺ evento).
 - **Disyuntor de rechazos.** Una racha de denegaciones en un turno dispara el disyuntor (`consecutiveDenies` / `windowDenies` dentro de `windowSize`), registrada como un evento solo-registro `autoReview/circuit`; las solicitudes posteriores siguen su `action` (`delegate` / `reject` / `abort-turn`).
-- **El contexto del revisor es transcripción ya presentada.** `contextBudget` alimenta al revisor con contenido de sesión ya presentado (texto de usuario/agente, argumentos de herramientas, **resultados de herramientas**); los valores sensibles pasan la redacción anterior antes de salir del proceso. Con el modelo revisor de la misma ruta por defecto, ese contenido permanece dentro de un proveedor; configura `reviewerModel` a un proveedor diferente solo si aceptas presentarle esa transcripción.
+- **El contexto del revisor es transcripción ya presentada.** `contextBudget` alimenta al revisor con contenido de sesión ya presentado (texto de usuario/agente, argumentos de herramientas, **resultados de herramientas**); los valores sensibles pasan la redacción anterior antes de salir del proceso. Con el modelo revisor de la misma ruta por defecto, ese contenido permanece dentro de un proveedor; configura `reviewerModel` o `reviewerModelProvider` a un proveedor diferente solo si aceptas presentarle esa transcripción. Esos dos campos (más `reviewerBackend`, `reviewerPreset` y `enableByDefault`) se editan en vivo desde la página de ajustes de la fila en Plugins.
 - **`never` es unidireccional en esta capa.** Una herramienta o regla de riesgo `never` rechaza antes de que la cadena humana vea la solicitud — un control de bloqueo, no un valor por defecto.
+- **La supervisión pre-execute es opcional y solo-veto.** Con `guardAutoAllowed: true`, una llamada `ai` o `never` que el host permitiría se revisa/veta; un `ask`, `deny` o `cancel` base se devuelve sin cambios, así que no puede reemplazar la cadena humana para esas llamadas. El modelo/subagente supervisor es el mismo y paga los mismos presupuestos/circuito. Una llamada base-allow no lleva razón de aprobación, así que las `riskRules` con `field: 'reason'` no coinciden; `toolsPolicy` y las reglas de `toolName`/`arguments` sí.
 
 ## Permisos y datos
 
 - **Permisos**: el manifiesto del workshop declara `session:append`, `approval:answer`, `subagent:spawn`, `command:register` y `tools:observe`.
-- **Datos**: nada se guarda en disco; el búfer circular de informes está en memoria y acotado. Sin peticiones de red propias.
-- **Registro de sesión**: los eventos `autoReview/*` llevan identidad del revisor, veredicto, razón, riesgo y duración. En hosts que exponen `appendPluginRecord` (0.2.2-rc.4+) se escriben como registros `plugin:dsh-auto-review/*` con el marcador de sobre `ignorable: true` estampado por el propio host, de modo que cualquier compilación cargue el registro y los lectores replieguen ambas grafías al mismo vocabulario. `Session.append` en sí mismo sigue sin poder estampar el marcador (su tercer parámetro es `SurfaceIntent`, solo para eventos de superficie), y la ruta de lectura de persistencia rechaza los tipos de evento desconocidos sin marcar, por lo que los hosts sin el escritor de registros — incluida la línea 0.2.3-alpha, que volvió a eliminar la exportación — se detectan antes del primer append (precomprobación de la versión del peer) y cierran en fallo. Si el escritor de registros falla a mitad de vuelo, ese registro pasa al espejo en memoria y la auditoría del registro de sesión queda deshabilitada por el resto del proceso. La auditoría se degrada a un espejo en memoria con comentarios sin marcador, de modo que las sesiones siguen siendo cargables en todas partes.
+- **Datos**: el plugin no escribe archivos propios; el host escribe los eventos `autoReview/*` y el registro de sesión del hijo revisor. Las llamadas al modelo revisor usan la ruta LLM/subagente del host (con `reviewerModel`/`reviewerModelProvider`); el backend opcional Phocinae hace una petición HTTP a su endpoint configurado (loopback por defecto). Los cinco ajustes en vivo los guarda el servicio Settings del host como overrides del perfil. El búfer circular de informes está en memoria y acotado; no hay telemetría de PerryLink.
+- **Registro de sesión**: los eventos `autoReview/*` llevan identidad del revisor, veredicto, razón, riesgo y duración. Los veredictos de supervisión usan el mismo evento con `mode: 'supervision'` y sin `approvalId`; el compañero invariant acepta esa forma. En hosts que exponen `appendPluginRecord` (0.2.2-rc.4+) se escriben como registros `plugin:dsh-auto-review/*` con el marcador de sobre `ignorable: true` estampado por el propio host, de modo que cualquier compilación cargue el registro y los lectores replieguen ambas grafías al mismo vocabulario. `Session.append` en sí mismo sigue sin poder estampar el marcador (su tercer parámetro es `SurfaceIntent`, solo para eventos de superficie), y la ruta de lectura de persistencia rechaza los tipos de evento desconocidos sin marcar, por lo que los hosts sin el escritor de registros — incluida la línea 0.2.3-alpha, que volvió a eliminar la exportación — se detectan antes del primer append (precomprobación de la versión del peer) y cierran en fallo. Si el escritor de registros falla a mitad de vuelo, ese registro pasa al espejo en memoria y la auditoría del registro de sesión queda deshabilitada por el resto del proceso. La auditoría se degrada a un espejo en memoria con comentarios sin marcador, de modo que las sesiones siguen siendo cargables en todas partes.
 
 ## Limitaciones conocidas
 
+- **Todavía se usan lecturas síncronas del registro.** `sessionEvents` prefiere el obsoleto `Session.snapshotEvents()` frente a `readEvents()` asíncrono; las rutas de decisión/auditoría/status no están migradas. Hay un plan por etapas en [`docs/session-events-migration.md`](docs/session-events-migration.md).
+- **`dsh-eval` usa el spine demo antiguo.** La composición de evaluación independiente sigue montando `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` (con los peers 0.3.0-rc.2 forzados por overrides); este pase cambió su row id y mantuvo el smoke del binario, pero no la migró a un agent spine nativo de 0.3.0 ni ejecutó un caso real de eval en rc.2.
 - **Dos exposiciones distintas, dos respuestas distintas — ninguna sustituye a la otra.** El contexto *inyectado* (archivos de instrucciones del espacio de trabajo, inyecciones de plugins de terceros) se inyecta de nuevo en cada sesión de agente; la instantánea de contexto de ejecución del host se re-admite después de la costura pre-step y está explícitamente fuera de lo que el firewall reclama — medido byte a byte idéntico en ambos con la misma petición. El filtro por origen de `agent/pre-step` cierra la mitad del espacio de trabajo/terceros con cualquiera de los dos proveedores; **no** elimina la instantánea del host, que se re-admite tras la costura. **`spawn` por sí solo NO impide que las instrucciones del espacio de trabajo lleguen al revisor.** Aparte, `fork` siembra al hijo con los turnos completados de la sesión delegante: ese historial ya es el propio registro del hijo y no un mensaje que entra en un paso, así que el filtro no puede tocarlo y solo `spawn` lo evita, con la valla de transcripción no confiable del prompt del revisor como mitigación intermedia. En las dos trazas anteriores la siembra no produjo mensajes adicionales, por lo que su impacto práctico está sin cuantificar. La ruta del preset por defecto exige por tanto un provider capaz de montarlo (`spawn`), que además evita la siembra; un `reviewerProvider: fork` explícito y sin preset mantiene la exposición descrita aquí.
 - El revisor necesita una ruta LLM funcional (heredada por defecto); sin ella, cada revisión cae según `fallbackPolicy` — nunca una concesión silenciosa.
 - Los nombres de `reviewerTools` deben existir como herramientas globales en el perfil; un nombre desconocido hace fallar al hijo revisor en voz alta en el punto más temprano y cae en fallback.
@@ -548,21 +563,24 @@ El revisor generativo es un subagente de solo lectura por solicitud de política
 
 ## Interoperabilidad con otros plugins de DSH
 
-Verificado contra **DSH `0.2.1-rc.2`** (el runtime para el que se publica este README) y el conjunto de plugins con más estrellas sondeado el 2026-10-05.
+Verificado contra **DSH `0.3.0-rc.2`** (grafo de dependencias y suite de pruebas; activación del revisor en host real pendiente) y el conjunto de plugins con más estrellas sondeado el 2026-10-05.
 
 Este plugin **no interfiere** con otros plugins, incluidos los de más estrellas:
 
 - **Sin colisión de nombres de herramienta.** Todas las herramientas llevan espacio de nombres; ninguna ocupa un nombre desnudo ya perteneciente a una herramienta incluida u otro plugin.
 - **Sin colisión de clave de servicio.** Solo provee `autoReviewRuntime`; esa clave no es una costura incluida ni la provee ningún plugin de más estrellas.
-- **Sin colisión de slot.** No registra ninguna clave de slot de cliente, así que no disputa un asiento `shadows-shipped-ui`.
+- **Sin asientos no documentados.** Solo registra los slots públicos documentados: `conversation.session.header.actions` (id `auto-review`), `conversation.hero.options` (id `auto-review`) y `plugins.row.config` (key `dsh-auto-review#dsh-auto-review`, única del bundle). No sombrea un asiento incluido.
 - **Sin colisión de ruta HTTP.** No registra ningún prefijo `webServer`.
 - **Sin colisión en la capa de patch.** El patch del bundle solo hace `insert` de su propia fila; nunca sobrescribe el `config` de una fila incluida.
 - **Sin mutación global.** No parchea prototipos, ni reescribe `process.env`, ni reemplaza el dispatcher global de fetch.
 
-**Los listeners de eventos compartidos no interfieren por construcción.** Observa los eventos sensibles al orden `agent/pre-step`, `approval/request`, `tools/post-execute` con `ctx.on()` — el registro de difusión de Cordis, donde cada listener se ejecuta y ninguno puede dejar sin turno a otro. **Todos los listeners aquí delegan por `next()`**, así que la cadena nunca se cortocircuita, y una mutación se aplica al valor que `next()` produjo en lugar de devolverse en su lugar:
+**Listeners de eventos compartidos.** Observa los eventos sensibles al orden `agent/pre-step`, `approval/request`, `tools/pre-execute` (opcional) y `tools/post-execute`. Cordis no tiene prioridad global: `prepend: true` coloca un listener antes de los registrados antes, pero un listener posterior con `prepend` puede envolverlo por fuera, y un listener que ya arrancó no se cancela con una descarga posterior. Todos los listeners delegan por `next()`; las dos compuertas de cascada (el answerer de aprobación y la supervisión opcional) solo reclaman sus propias solicitudes y, por lo demás, delegan, así que ningún listener deja sin turno a otro. El firewall de pre-step y el inyector de post-execute procesan el valor que `next()` produjo en lugar de devolverlo en su lugar:
 
 - `agent/pre-step` — also used by `dsh-routing-suite` (7000★, 7 listeners), `modlens` (4122★), `dsh-purge` (3317★), `dsh-agent-teams` (1923★), `dsh-context` (1849★).
+- `approval/request` — la cadena oficial de aprobación; un answerer humano posterior con `prepend` aún puede ejecutarse antes de este plugin.
+- `tools/pre-execute` — supervisión opcional; envuelve la cadena y devuelve sin cambios todo `ask`/`deny`/`cancel` base.
 - `tools/post-execute` — also used by `cc-safety-net` (1576★).
+- **Preset oficial Auto.** El answerer delega cuando el preset de permisos de la sesión es el Auto oficial: lee `permissionPresets.current(session) === 'auto'` (con respaldo al último evento `permission/preset` si el servicio no está listo). No compite por el revisor Auto; la compuerta de supervisión pre-execute también omite las sesiones Auto. La fila oficial Auto es `auto-review`; la de este bundle es `dsh-auto-review`.
 
 Evidencia estática: `dsh-plugin-doctor` K10–K13 dan `pass` en todas las comprobaciones de este repositorio.
 
@@ -570,8 +588,8 @@ Evidencia estática: `dsh-plugin-doctor` K10–K13 dan `pass` en todas las compr
 
 | Superficie | Estado |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.1` (verificado 2026-12-12): `engines.dsh >=0.2.2-0 <0.4.0-0`; las rutas de compatibilidad P0 tienen pruebas de regresión. |
-| Node | `^22.19.0 \|\| >=24.0.0` |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.2` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-15; llamada real a un provider no ejecutada): `engines.dsh >=0.2.2-0 <0.4.0-0`; las pruebas cubren el relay `agent-message` de 0.3.x y la configuración fs-search del preset. |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | Plataformas | Todas (answerer de host; panel web opcional mediante la capacidad de proyección de sesión) |
 | Modelo | Cualquier modelo generativo (el revisor hereda la ruta del agente de sesión; `reviewerModel` la reemplaza), o el modelo de decisión local no generativo `Phocinae-Largha-150M-v1` (`reviewerBackend: phocinae`) |
 
@@ -588,7 +606,7 @@ Evidencia estática: `dsh-plugin-doctor` K10–K13 dan `pass` en todas las compr
 ## Desarrollo
 
 ```sh
-pnpm install                # node ^22.19 || >=24
+pnpm install                # node ^24.22.3 || >=26.13.1
 pnpm run typecheck          # tsc: src + tests contra el checkout local del harness
 pnpm test                   # vitest: 30 archivos spec
 pnpm run build              # declaraciones tsc + bundles tsdown (lib/, incluido el bundle de cliente)

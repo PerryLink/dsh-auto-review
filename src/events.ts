@@ -41,17 +41,21 @@ declare module '@deepseek-ai/dsh-session/types' {
       enabled: boolean
     }
     /**
-     * One auto-review decision — log-only audit. `approvalId` links back to
-     * the `approval/asked` event and forward to the `approval/decided` pair,
-     * completing the reconstruction chain. `resolution` distinguishes a real
-     * reviewer verdict (`decision`/`reason`/`riskLevel` present, `fallback`
-     * absent) from a fallback (the converse). `outcome` is present only when
-     * the answerer claimed the request; a `delegate` fallback omits it
-     * because the chain continues downstream.
+     * One auto-review decision — log-only audit. In the default approval mode
+     * `approvalId` links back to the `approval/asked` event and forward to the
+     * `approval/decided` pair, completing the reconstruction chain. A
+     * supervision verdict (`mode: 'supervision'`) reviews a call the host would
+     * otherwise allow, so it has no approval pair and omits `approvalId`.
+     * `resolution` distinguishes a real reviewer verdict
+     * (`decision`/`reason`/`riskLevel` present, `fallback` absent) from a
+     * fallback (the converse). `outcome` is present when the decision settled
+     * an approval request, and is `'rejected'` for a supervision veto.
      */
     'autoReview/verdict': {
       reviewId: AutoReviewVerdictId
-      approvalId: ApprovalRequestId
+      approvalId?: ApprovalRequestId
+      /** Which gate produced this verdict; absent means an approval review. */
+      mode?: 'approval' | 'supervision'
       toolName: string
       callId?: CallId
       provider: string

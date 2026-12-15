@@ -56,8 +56,9 @@ async function mountActivationDefault(options: {
   readonly withPresetRegistry?: boolean
   readonly pluginConfig?: Record<string, unknown>
   readonly script?: () => ScriptedReview
+  readonly brokenPreset?: string
 } = {}): Promise<{ harness: Harness; presets: ReturnType<typeof makeAgentPresets> }> {
-  const presets = makeAgentPresets()
+  const presets = makeAgentPresets(options.brokenPreset === undefined ? {} : { broken: options.brokenPreset })
   const harness = await mountHarness(
     {
       allowUnmarkedAudit: true,
@@ -105,6 +106,10 @@ describe('bundled read-only reviewer preset', () => {
       '@deepseek-ai/dsh-tool-fs',
       '@deepseek-ai/dsh-tool-fs-search',
     ])
+    // The host tool declares this boolean required; a missing config makes
+    // the whole preset fail to mount (#93).
+    const searchRow = presets.registered[0]!.plugins.find(row => row.name === '@deepseek-ai/dsh-tool-fs-search')
+    expect(searchRow?.config).toEqual({ sampleOverCapGlobResults: false })
     // No write-capable file tool, no shell and no delegating tool row.
     expect(rowNames).not.toContain('@deepseek-ai/dsh-tool-bash')
     expect(rowNames).not.toContain('@deepseek-ai/dsh-write')
@@ -128,6 +133,29 @@ describe('bundled read-only reviewer preset', () => {
     expect(status.text).toContain('Reviewer path: activation')
     expect(status.text).toContain(`"${BUNDLED_REVIEWER_PRESET}"`)
     expect(status.text).toContain('degraded: false')
+  })
+
+  it('surfaces a registered-but-broken preset instead of claiming the activation path', async () => {
+    const broken = 'tool-fs-search (dsh-tool-fs-search): $.sampleOverCapGlobResults missing required value'
+    const { harness } = await mountActivationDefault({ brokenPreset: broken })
+    const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
+      agent: harness.agent,
+      toolName: 'bash',
+    }, next)
+
+    // Registration resolved, but the registry reports the composition broken:
+    // the plugin must use the tool-less path and surface the diagnostic.
+    expect(outcome).toBe('allowed-once')
+    expect(harness.subagents.activations).toHaveLength(0)
+    expect(harness.llm.calls).toHaveLength(1)
+    expect(verdictOf(harness)).toMatchObject({ provider: 'inline:llm', reviewerPath: 'inline' })
+    await vi.waitFor(() => {
+      expect(harness.warnings.join('\n')).toContain(broken)
+    }, { timeout: 2_000 })
+    const status = invoke(harness.commands.registered[0], harness, 'status')
+    expect(status.text).toContain('Reviewer path: inline')
+    expect(status.text).toContain('degraded: true')
+    expect(status.text).toContain(broken)
   })
 
   it('keeps an explicit reviewerPreset and does not register the bundled one', async () => {
@@ -160,7 +188,7 @@ describe('bundled read-only reviewer preset', () => {
     // The mount probes once for the registry and reports the degradation
     // after the loader has had a turn to mount the remaining rows.
     await vi.waitFor(() => {
-      expect(harness.warnings.join('\n')).toContain('bundled read-only reviewer preset could not be registered')
+      expect(harness.warnings.join('\n')).toContain('bundled read-only reviewer preset is not usable')
     }, { timeout: 2_000 })
 
     const status = invoke(harness.commands.registered[0], harness, 'status')

@@ -68,6 +68,7 @@ function verdictBadge(
     deny: t('decisionDeny'),
     fallback,
     escalation: t('escalationLabel'),
+    supervision: t('supervisionLabel'),
   }
   return value.recent.map(verdict => presentVerdict(verdict, labels)).map(row => (
     <div key={row.reviewId} data-dsh-auto-review-verdict>
@@ -90,6 +91,8 @@ export function ReviewPanel({ useProjection, approve, setEnabled, t }: ReviewPan
   const [notice, setNotice] = useState<string | null>(null)
   const [position, setPosition] = useState<PanelPosition | null>(null)
   const anchor = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const focusPending = useRef(false)
   const toggle = (): void => setOpen(previous => !previous)
   const runApprove = async (n: number): Promise<void> => {
     try {
@@ -137,13 +140,61 @@ export function ReviewPanel({ useProjection, approve, setEnabled, t }: ReviewPan
       window.removeEventListener('scroll', place, true)
     }
   }, [open])
+  // Escape closes and returns focus to the trigger; a pointerdown outside the
+  // trigger/popover dismisses it. Opening focuses the dialog container so a
+  // keyboard user lands inside the portalled content.
+  useEffect(() => {
+    if (!open) return
+    const trigger = anchor.current?.querySelector<HTMLElement>('[data-dsh-auto-review-button]')
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen(false)
+      trigger?.focus()
+    }
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (anchor.current?.contains(target) === true || panelRef.current?.contains(target) === true) return
+      setOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [open])
+  // Focus the portalled dialog once it exists (its `position` state is set in
+  // the positioning effect above, so the panel mounts a render later).
+  useEffect(() => {
+    focusPending.current = open
+  }, [open])
+  useEffect(() => {
+    if (!open || position === null || !focusPending.current) return
+    focusPending.current = false
+    panelRef.current?.focus()
+  }, [open, position])
   return (
     <div data-dsh-auto-review ref={anchor}>
-      <button type="button" data-dsh-auto-review-button onClick={toggle}>
+      <button
+        type="button"
+        data-dsh-auto-review-button
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={toggle}
+      >
         {t('label')}
       </button>
       {open && position !== null && createPortal(
-        <div data-dsh-auto-review-panel style={{ top: position.top, left: position.left }}>
+        <div
+          ref={panelRef}
+          data-dsh-auto-review-panel
+          role="dialog"
+          aria-label={t('title')}
+          tabIndex={-1}
+          style={{ top: position.top, left: position.left }}
+        >
           <div data-dsh-auto-review-title>{t('title')}</div>
           {value === undefined
             ? <div data-dsh-auto-review-muted>{t('unavailable')}</div>

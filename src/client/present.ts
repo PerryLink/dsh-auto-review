@@ -27,13 +27,19 @@ export function presentVerdict(
     readonly deny: string
     readonly fallback: (kind: string) => string
     readonly escalation: string
+    readonly supervision?: string
   },
 ): PresentedVerdict {
+  const labelOf = (label: string): string => (
+    verdict.mode === 'supervision' && labels.supervision !== undefined
+      ? `${labels.supervision} · ${label}`
+      : label
+  )
   if (verdict.fallback !== undefined) {
     return {
       reviewId: verdict.reviewId,
       toolName: verdict.toolName,
-      label: labels.fallback(verdict.fallback),
+      label: labelOf(labels.fallback(verdict.fallback)),
       detail: `${verdict.durationMs} ms`,
       tone: 'fallback',
     }
@@ -42,12 +48,12 @@ export function presentVerdict(
     return {
       reviewId: verdict.reviewId,
       toolName: verdict.toolName,
-      label: labels.escalation,
+      label: labelOf(labels.escalation),
       detail: verdict.reason ?? '',
       tone: 'escalation',
     }
   }
-  const label = verdict.decision === 'deny' ? labels.deny : labels.allow
+  const label = labelOf(verdict.decision === 'deny' ? labels.deny : labels.allow)
   return {
     reviewId: verdict.reviewId,
     toolName: verdict.toolName,

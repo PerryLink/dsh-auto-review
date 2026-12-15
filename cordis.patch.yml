@@ -13,7 +13,7 @@
 # `reviewerProvider` was left at its default. No profile row is required.
 # Set `reviewerPreset` only to override that composition.
 - insert:
-    - id: auto-review
+    - id: dsh-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -31,5 +31,5 @@
     # layer only in compositions that provide the `invariants` service
     # (agent-spine apps such as headless/ACP). The plain web profile has no
     # invariants service, so this row would sit PENDING there and fail boot:
-    # - id: auto-review-invariant
+    # - id: dsh-auto-review-invariant
     #   name: dsh-auto-review/invariant

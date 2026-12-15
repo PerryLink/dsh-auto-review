@@ -1,6 +1,6 @@
 // Version/document single-source check for PerryLink DSH plugins.
 // Fails when README's "current version" disagrees with package.json, or when the
-// marketplace compatibility list omits the two host lines we actually test.
+// marketplace compatibility list omits the host lines we actually test.
 // Warnings (not failures) cover CHANGELOG and engines.node drift.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -35,7 +35,7 @@ const dshVersions = pkg.dshWorkshop?.compatibility?.dshVersions
 if (!Array.isArray(dshVersions)) {
   warnings.push('dshWorkshop.compatibility.dshVersions is missing')
 } else {
-  for (const required of ['0.2.2-rc.5', '0.2.3-alpha.4']) {
+  for (const required of ['0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.2']) {
     if (!dshVersions.includes(required)) failures.push(`dshVersions is missing ${required}`)
   }
 }

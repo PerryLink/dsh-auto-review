@@ -65,6 +65,8 @@ function promptConfig(overrides: Partial<ResolvedConfig> = {}): ResolvedConfig {
     reviewerTimeoutMs: 60_000,
     reviewerTools: ['read', 'glob', 'grep'],
     fallbackPolicy: 'rejected',
+    guardAutoAllowed: false,
+    guardFallbackPolicy: 'deny',
     denyPolicy: 'reject',
     maxReviewsPerTurn: 10,
     maxFailuresPerTurn: 10,
@@ -113,6 +115,8 @@ describe('reviewer prompt', () => {
       reviewerTimeoutMs: 60_000,
       reviewerTools: ['read', 'glob', 'grep'],
       fallbackPolicy: 'rejected',
+      guardAutoAllowed: false,
+      guardFallbackPolicy: 'deny',
       denyPolicy: 'reject',
       maxReviewsPerTurn: 10,
       maxFailuresPerTurn: 10,
@@ -165,6 +169,8 @@ describe('reviewer prompt', () => {
       reviewerTimeoutMs: 60_000,
       reviewerTools: ['read', 'glob', 'grep'],
       fallbackPolicy: 'rejected',
+      guardAutoAllowed: false,
+      guardFallbackPolicy: 'deny',
       denyPolicy: 'reject',
       maxReviewsPerTurn: 10,
       maxFailuresPerTurn: 10,
@@ -213,6 +219,25 @@ describe('argument sanitization', () => {
     expect(text).not.toContain('sk-x')
   })
 
+  it('switches the prompt to the supervision mode', () => {
+    const session = createDetachedSession(SessionId('supervision-prompt'), {
+      header: {
+        version: SESSION_FORMAT_VERSION,
+        id: SessionId('supervision-prompt'),
+        createdAt: 0,
+        cwd: WORKSPACE,
+        isSeeded: false,
+      },
+    })
+    const prompt = buildReviewPrompt({
+      agent: makeAgent(session),
+      toolName: 'bash',
+    }, promptConfig(), undefined, 'text', 'supervision')
+    expect(prompt).toContain('decide whether to VETO')
+    expect(prompt).not.toContain('cross a permission boundary')
+    expect(prompt).toContain('Tool call context')
+  })
+
   it('truncates long content without splitting surrogate pairs', () => {
     const text = truncate('a'.repeat(100) + '𠮷', 5)
     expect(text).toBe('aaaaa…')
@@ -241,6 +266,9 @@ describe('verdict schema and parsing', () => {
 
   it('truncates the verdict reason to the configured budget', () => {
     expect(parseVerdict({ decision: 'deny', reason: 'r'.repeat(50) }, 10)?.reason).toBe('rrrrrrrrrr…')
+    const reason = parseVerdict({ decision: 'deny', reason: 'leaked sk-1234567890abcdef1234567890' }, 200)?.reason
+    expect(reason).toContain('[REDACTED]')
+    expect(reason).not.toContain('sk-1234567890abcdef1234567890')
   })
 })
 
@@ -351,7 +379,7 @@ describe('deny reason injection', () => {
       callId,
     }, async () => 'allowed-once')
 
-    const exec = { callId } as never
+    const exec = { callId, agent: harness.agent } as never
     const denial = { isError: true, content: [{ type: 'text', text: 'Error: the user rejected tool "bash"' }] }
     let downstreamCalled = false
     const decision = await dispatchPostExecute(harness.ctx, exec, denial, async () => {
@@ -382,10 +410,10 @@ describe('deny reason injection', () => {
       toolName: 'bash',
       callId,
     }, async () => 'allowed-once')
-    const decision = await dispatchPostExecute(harness.ctx, { callId } as never, { isError: false }, async () => ({ kind: 'accept' }))
+    const decision = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, { isError: false }, async () => ({ kind: 'accept' }))
     expect(decision).toMatchObject({ kind: 'accept' })
     // Entry consumed: a later dispatch delegates even for an error result.
-    const second = await dispatchPostExecute(harness.ctx, { callId } as never, { isError: true }, async () => ({ kind: 'block', feedback: [] }))
+    const second = await dispatchPostExecute(harness.ctx, { callId, agent: harness.agent } as never, { isError: true }, async () => ({ kind: 'block', feedback: [] }))
     expect(second).toMatchObject({ kind: 'block' })
   })
 })

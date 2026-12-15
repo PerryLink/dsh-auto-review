@@ -12,10 +12,12 @@ import * as client from '../src/client/index.ts'
 interface Registered {
   readonly options: {
     readonly name: string
-    readonly id: string
+    readonly id?: string
+    readonly key?: string
     readonly locale: string
-    readonly inject: (sessionId: string) => { approve: (n: number) => Promise<string>; setEnabled: (enabled: boolean) => Promise<string> }
+    readonly inject?: (sessionId: string) => { approve?: (n: number) => Promise<string>; setEnabled: (enabled: boolean) => Promise<string> }
   }
+  readonly component: unknown
 }
 
 describe('client plugin registration', () => {
@@ -28,13 +30,12 @@ describe('client plugin registration', () => {
     }))
     const dispose = (): void => undefined
     const fakeSlots = {
-      inject(key: string, callback: () => unknown): () => void {
-        expect(key).toBe('conversation.session.header.actions')
+      inject(_key: string, callback: () => unknown): () => void {
         callback()
         return dispose
       },
-      register(options: unknown, _component: unknown): () => void {
-        registered.push({ options: options as Registered['options'] })
+      register(options: unknown, component: unknown): () => void {
+        registered.push({ options: options as Registered['options'], component })
         return dispose
       },
     }
@@ -52,14 +53,29 @@ describe('client plugin registration', () => {
     }
     client.apply(fakeCtx as never)
     expect(registerLocale).toHaveBeenCalledWith('autoReviewPanel', expect.objectContaining({ en: expect.any(Object), zh: expect.any(Object) }))
-    expect(registered).toHaveLength(1)
-    expect(registered[0]!.options).toMatchObject({
+    expect(registered).toHaveLength(3)
+    const config = registered.find(entry => entry.options.name === 'plugins.row.config')
+    expect(config?.options).toMatchObject({
+      name: 'plugins.row.config',
+      key: 'dsh-auto-review#dsh-auto-review',
+      locale: 'autoReviewPanel',
+    })
+    expect(config?.component).toBeTypeOf('function')
+    const hero = registered.find(entry => entry.options.name === 'conversation.hero.options')
+    expect(hero?.options).toMatchObject({
+      name: 'conversation.hero.options',
+      id: 'auto-review',
+      locale: 'autoReviewPanel',
+    })
+    expect(hero?.options.inject!('session-1').setEnabled).toBeTypeOf('function')
+    const action = registered.find(entry => entry.options.name === 'conversation.session.header.actions')
+    expect(action?.options).toMatchObject({
       name: 'conversation.session.header.actions',
       id: 'auto-review',
       locale: 'autoReviewPanel',
     })
-    const face = registered[0]!.options.inject('session-1')
-    await expect(face.approve(2)).resolves.toBe('ok')
+    const face = action!.options.inject!('session-1')
+    await expect(face.approve!(2)).resolves.toBe('ok')
     expect(execute).toHaveBeenCalledWith('session-1', '/auto-review approve 2', [])
     await expect(face.setEnabled(false)).resolves.toBe('ok')
     expect(execute).toHaveBeenCalledWith('session-1', '/auto-review off', [])
@@ -72,8 +88,8 @@ describe('client plugin registration', () => {
     const execute = vi.fn(async () => ({ ok: false, error: { code: 'boom', message: 'bad', details: null } }))
     const fakeSlots = {
       inject(_key: string, callback: () => unknown): () => void { callback(); return () => undefined },
-      register(options: unknown, _component: unknown): () => void {
-        registered.push({ options: options as Registered['options'] })
+      register(options: unknown, component: unknown): () => void {
+        registered.push({ options: options as Registered['options'], component })
         return () => undefined
       },
     }
@@ -90,7 +106,8 @@ describe('client plugin registration', () => {
       remote: { commands: { execute } },
     }
     client.apply(fakeCtx as never)
-    const face = registered[0]!.options.inject('session-1')
-    await expect(face.approve(1)).rejects.toThrow(/boom: bad/u)
+    const action = registered.find(entry => entry.options.name === 'conversation.session.header.actions')
+    const face = action!.options.inject!('session-1')
+    await expect(face.approve!(1)).rejects.toThrow(/boom: bad/u)
   })
 })

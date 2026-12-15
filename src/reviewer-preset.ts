@@ -58,6 +58,12 @@ export interface ReviewerPresetDefinition {
 export interface ReviewerPresetRegistrar {
   /** Register and eagerly mount one definition; resolves to its disposer. */
   register(definition: ReviewerPresetDefinition): Promise<() => Promise<void>>
+  /**
+   * Resolve one registered definition and report a broken composition, when
+   * the host's registry exposes the diagnostic (0.2.2+ does). Optional so a
+   * minimal test registry keeps working.
+   */
+  resolve?(id?: string): Promise<{ readonly id: string; readonly broken?: string }>
 }
 
 /** The provisioning outcome of the bundled preset. */
@@ -123,8 +129,31 @@ export const BUNDLED_REVIEWER_PRESET_DEFINITION: ReviewerPresetDefinition = {
     {
       id: 'tool-fs-search',
       name: '@deepseek-ai/dsh-tool-fs-search',
+      config: {
+        // Required since 0.2.2-rc.5; an omitted value fails the whole preset
+        // mount with `$.sampleOverCapGlobResults missing required value`.
+        // `false` matches the host base configuration's default.
+        sampleOverCapGlobResults: false,
+      },
     },
   ],
+}
+
+/**
+ * Ask the registry for the current activation diagnostic of the bundled
+ * preset. A registry without `resolve` (or a minimal test double) cannot report
+ * a broken row; the review path still fails closed at start time.
+ * @param presets - the host registry.
+ * @returns the broken-row diagnostic, or undefined when the preset is usable.
+ */
+async function presetHealth(presets: ReviewerPresetRegistrar): Promise<string | undefined> {
+  if (typeof presets.resolve !== 'function') return undefined
+  try {
+    const result = await presets.resolve(BUNDLED_REVIEWER_PRESET)
+    return result.broken
+  } catch (error: unknown) {
+    return error instanceof Error ? error.message : String(error)
+  }
 }
 
 /**
@@ -204,6 +233,16 @@ export class BundledReviewerPreset {
           return this.stateValue
         }
         this.disposeRegistration = dispose
+        // Registration resolving is not proof that the composition mounted:
+        // the registry records row failures in `broken` and still resolves.
+        // Resolve the definition before declaring the reviewer usable.
+        const broken = await presetHealth(presets)
+        if (broken !== undefined) {
+          this.errorValue = broken
+          this.stateValue = 'failed'
+          this.registration = undefined
+          return this.stateValue
+        }
         this.stateValue = 'registered'
         this.registration = undefined
         return this.stateValue
