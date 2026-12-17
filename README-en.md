@@ -12,7 +12,7 @@ Current version `0.16.0`.
 
 Second-model AI approval for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent reads the evidence and returns a verdict with a reason, fail-closed by default. On DSH 0.2.1+ the plugin registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and say so in `/auto-review status` (`degraded: true`).
 
-Checked against DeepSeek Harness `dsh-v0.3.0-rc.2` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-15); a live-provider reviewer call is not exercised.
+Checked against DeepSeek Harness `dsh-v0.3.0-rc.3` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-17); a live-provider reviewer call is not exercised.
 
 [Install](#three-step-setup) · [Configuration](#configuration) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -555,7 +555,7 @@ The generative reviewer is one read-only subagent per `ai`-policy request (a pre
 ## Known limitations
 
 - **Synchronous session reads are still used.** `sessionEvents` prefers the deprecated `Session.snapshotEvents()` over async `readEvents()`; the decision/audit/status paths have not been migrated. A staged plan is in [`docs/session-events-migration.md`](docs/session-events-migration.md).
-- **`dsh-eval` uses the legacy spine demo.** The standalone evaluation composition still mounts `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` (with the 0.3.0-rc.2 peers overridden); this pass changed its row id and kept the built-bin smoke, but did not migrate it to a 0.3.0-native agent spine or run a real eval case on rc.2.
+- **`dsh-eval` uses the legacy spine demo.** The standalone evaluation composition still mounts `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` (with the 0.3.0-rc.3 peers overridden); this pass changed its row id and kept the built-bin smoke, but did not migrate it to a 0.3.0-native agent spine or run a real eval case on rc.2.
 - **Verdict replay requires identical argument values.** The fingerprint is a SHA-256 of `workspace + tool + arguments`; normalization only sorts object keys and does **not** strip `date`, `time`, `timestamp`, `uuid`, `nonce`, `requestId`, or any other field (see `src/cache.ts`). Formatting/key-order differences do not split the same action, while any differing value (including only a date/time) cannot hit the same cache entry.
 - **Two different exposures, two different answers — neither substitutes for the other.** *Injected* context (workspace instruction files, third-party plugin injections) is injected fresh into any new agent session, so it reaches the reviewer identically under `reviewerProvider: fork` and `reviewerProvider: spawn`; the host runtime-context snapshot is re-admitted after the pre-step seam and is explicitly out of the firewall's claim — measured byte-identical across both on the same request. The `agent/pre-step` source filter closes the workspace/third-party half under either provider; it does **not** remove the host snapshot, which is re-admitted after the seam. **`spawn` alone does NOT keep workspace instructions out of the reviewer.** Separately, `fork` seeds the child with the delegating session's completed turns: that history is already the child's own log rather than a message entering a step, so the filter cannot touch it and only `spawn` avoids it, with the reviewer prompt's untrusted-transcript fence as the mitigation in between. In the two traces above the seeding produced no additional messages, so its practical impact is unquantified. The default preset path therefore requires a preset-capable provider (`spawn`), which also avoids the seeding; an explicit `reviewerProvider: fork` without a preset keeps the exposure described here.
 - The reviewer needs a working LLM route (inherited by default); without one every review falls back per `fallbackPolicy` — never a silent grant.
@@ -574,7 +574,7 @@ The generative reviewer is one read-only subagent per `ai`-policy request (a pre
 
 ## Interoperability with other DSH plugins
 
-Verified against **DSH `0.3.0-rc.2`** (dependency graph and test suite; live-host reviewer activation is still pending) and the high-star plugin set surveyed on 2026-10-05.
+Verified against **DSH `0.3.0-rc.3`** (dependency graph and test suite; live-host reviewer activation is still pending) and the high-star plugin set surveyed on 2026-10-05.
 
 This plugin **does not interfere** with other plugins, including the widely installed high-star ones:
 
@@ -599,7 +599,7 @@ Static evidence: `dsh-plugin-doctor` K10–K13 report `pass` for every check on 
 
 | Surface | Status |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.2` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-15; a live-provider call is not exercised): `engines.dsh >=0.2.2-0 <0.4.0-0`; regression tests cover the 0.3.x `agent-message` relay and the fs-search preset config. |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.3` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-17; a live-provider call is not exercised): `engines.dsh >=0.2.2-0 <0.4.0-0`; regression tests cover the 0.3.x `agent-message` relay and the fs-search preset config. |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | Platforms | All (host answerer; optional Web review panel via the session-projection capability) |
 | Model | Any generative model (the reviewer inherits the session agent's route; `reviewerModel` overrides), or the local non-generative `Phocinae-Largha-150M-v1` decision model (`reviewerBackend: phocinae`) |

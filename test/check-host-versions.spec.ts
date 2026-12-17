@@ -68,40 +68,40 @@ function writeManifest(peerDependencies: Record<string, string>): string {
 
 describe('check-host-versions', () => {
   it('accepts the current package peer ranges for 0.3.0 rc/alpha and 0.3.0 stable', async () => {
-    tags = { latest: '0.3.0-rc.2', next: '0.3.0-rc.2', alpha: '0.3.0-alpha.1' }
+    tags = { latest: '0.3.0-rc.3', next: '0.3.0-rc.3', alpha: '0.3.0-alpha.1' }
     const rc = await runCheck()
     expect(rc.status, rc.stderr).toBe(0)
-    expect(rc.stdout).toContain('latest 0.3.0-rc.2')
+    expect(rc.stdout).toContain('latest 0.3.0-rc.3')
     expect(rc.stdout).toContain('alpha 0.3.0-alpha.1')
     // The stable release is admitted by the canonical >=0.3.0-0 <0.4.0-0 clause.
-    tags = { latest: '0.3.0', next: '0.3.0-rc.2', alpha: '0.3.0-alpha.1' }
+    tags = { latest: '0.3.0', next: '0.3.0-rc.3', alpha: '0.3.0-alpha.1' }
     const stable = await runCheck()
     expect(stable.status, stable.stderr).toBe(0)
     expect(stable.stdout).toContain('latest 0.3.0 is admitted')
   })
 
   it('accepts the 0.2.3 prerelease tuple alongside 0.3.0 tags', async () => {
-    tags = { latest: '0.2.3-alpha.4', next: '0.3.0-rc.2', alpha: '0.3.0-alpha.1' }
+    tags = { latest: '0.2.3-alpha.4', next: '0.3.0-rc.3', alpha: '0.3.0-alpha.1' }
     const result = await runCheck()
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain('latest 0.2.3-alpha.4')
   })
 
-  it('fails when a DSH peer range rejects 0.3.0-rc.2 (counterexample)', async () => {
+  it('fails when a DSH peer range rejects 0.3.0-rc.3 (counterexample)', async () => {
     // The pre-0.3 family range: it stops at <0.3.0 and has no 0.3 tuple clause.
     const fixture = writeManifest({
       '@deepseek-ai/dsh-session': '>=0.1.2-rc.1 <0.2.0 || >=0.2.0-0 <0.3.0 || >=0.2.2-0 <0.3.0',
     })
-    tags = { latest: '0.3.0-rc.2', next: '0.3.0-rc.2', alpha: '0.3.0-alpha.1' }
+    tags = { latest: '0.3.0-rc.3', next: '0.3.0-rc.3', alpha: '0.3.0-alpha.1' }
     const result = await runCheck({ manifest: fixture })
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('0.3.0-rc.2')
+    expect(result.stderr).toContain('0.3.0-rc.3')
     expect(result.stderr).toContain('@deepseek-ai/dsh-session')
     expect(result.stderr).toContain('peer range does not admit')
   })
 
   it('rejects 0.4.0 prereleases through the canonical upper bound', async () => {
-    tags = { latest: '0.4.0-rc.1', next: '0.3.0-rc.2', alpha: '0.3.0-alpha.1' }
+    tags = { latest: '0.4.0-rc.1', next: '0.3.0-rc.3', alpha: '0.3.0-alpha.1' }
     const result = await runCheck()
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('0.4.0-rc.1')

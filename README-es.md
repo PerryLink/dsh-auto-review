@@ -10,7 +10,7 @@
 
 Aprobación con IA de segundo modelo para DeepSeek Harness: cuando una acción cruza el límite del sandbox, un subagente revisor de solo lectura lee la evidencia y devuelve un veredicto con su razón, con cierre en fallo por defecto. En DSH 0.2.1+ el plugin registra de fábrica un Agent Preset de solo lectura; si el host no puede registrar presets, la revisión degrada a una llamada sin herramientas y lo indica en `/auto-review status` (`degraded: true`).
 
-Última comprobación: DeepSeek Harness `dsh-v0.3.0-rc.2` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-15); no se ejecuta una llamada real a un provider.
+Última comprobación: DeepSeek Harness `dsh-v0.3.0-rc.3` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-17); no se ejecuta una llamada real a un provider.
 
 [Instalar](#instalación-en-tres-pasos) · [Configuración](#configuración) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -545,7 +545,7 @@ El revisor generativo es un subagente de solo lectura por solicitud de política
 ## Limitaciones conocidas
 
 - **Todavía se usan lecturas síncronas del registro.** `sessionEvents` prefiere el obsoleto `Session.snapshotEvents()` frente a `readEvents()` asíncrono; las rutas de decisión/auditoría/status no están migradas. Hay un plan por etapas en [`docs/session-events-migration.md`](docs/session-events-migration.md).
-- **`dsh-eval` usa el spine demo antiguo.** La composición de evaluación independiente sigue montando `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` (con los peers 0.3.0-rc.2 forzados por overrides); este pase cambió su row id y mantuvo el smoke del binario, pero no la migró a un agent spine nativo de 0.3.0 ni ejecutó un caso real de eval en rc.2.
+- **`dsh-eval` usa el spine demo antiguo.** La composición de evaluación independiente sigue montando `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` (con los peers 0.3.0-rc.3 forzados por overrides); este pase cambió su row id y mantuvo el smoke del binario, pero no la migró a un agent spine nativo de 0.3.0 ni ejecutó un caso real de eval en rc.2.
 - **Dos exposiciones distintas, dos respuestas distintas — ninguna sustituye a la otra.** El contexto *inyectado* (archivos de instrucciones del espacio de trabajo, inyecciones de plugins de terceros) se inyecta de nuevo en cada sesión de agente; la instantánea de contexto de ejecución del host se re-admite después de la costura pre-step y está explícitamente fuera de lo que el firewall reclama — medido byte a byte idéntico en ambos con la misma petición. El filtro por origen de `agent/pre-step` cierra la mitad del espacio de trabajo/terceros con cualquiera de los dos proveedores; **no** elimina la instantánea del host, que se re-admite tras la costura. **`spawn` por sí solo NO impide que las instrucciones del espacio de trabajo lleguen al revisor.** Aparte, `fork` siembra al hijo con los turnos completados de la sesión delegante: ese historial ya es el propio registro del hijo y no un mensaje que entra en un paso, así que el filtro no puede tocarlo y solo `spawn` lo evita, con la valla de transcripción no confiable del prompt del revisor como mitigación intermedia. En las dos trazas anteriores la siembra no produjo mensajes adicionales, por lo que su impacto práctico está sin cuantificar. La ruta del preset por defecto exige por tanto un provider capaz de montarlo (`spawn`), que además evita la siembra; un `reviewerProvider: fork` explícito y sin preset mantiene la exposición descrita aquí.
 - El revisor necesita una ruta LLM funcional (heredada por defecto); sin ella, cada revisión cae según `fallbackPolicy` — nunca una concesión silenciosa.
 - Los nombres de `reviewerTools` deben existir como herramientas globales en el perfil; un nombre desconocido hace fallar al hijo revisor en voz alta en el punto más temprano y cae en fallback.
@@ -563,7 +563,7 @@ El revisor generativo es un subagente de solo lectura por solicitud de política
 
 ## Interoperabilidad con otros plugins de DSH
 
-Verificado contra **DSH `0.3.0-rc.2`** (grafo de dependencias y suite de pruebas; activación del revisor en host real pendiente) y el conjunto de plugins con más estrellas sondeado el 2026-10-05.
+Verificado contra **DSH `0.3.0-rc.3`** (grafo de dependencias y suite de pruebas; activación del revisor en host real pendiente) y el conjunto de plugins con más estrellas sondeado el 2026-10-05.
 
 Este plugin **no interfiere** con otros plugins, incluidos los de más estrellas:
 
@@ -588,7 +588,7 @@ Evidencia estática: `dsh-plugin-doctor` K10–K13 dan `pass` en todas las compr
 
 | Superficie | Estado |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.2` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-15; llamada real a un provider no ejecutada): `engines.dsh >=0.2.2-0 <0.4.0-0`; las pruebas cubren el relay `agent-message` de 0.3.x y la configuración fs-search del preset. |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.3` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-17; llamada real a un provider no ejecutada): `engines.dsh >=0.2.2-0 <0.4.0-0`; las pruebas cubren el relay `agent-message` de 0.3.x y la configuración fs-search del preset. |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | Plataformas | Todas (answerer de host; panel web opcional mediante la capacidad de proyección de sesión) |
 | Modelo | Cualquier modelo generativo (el revisor hereda la ruta del agente de sesión; `reviewerModel` la reemplaza), o el modelo de decisión local no generativo `Phocinae-Largha-150M-v1` (`reviewerBackend: phocinae`) |

@@ -12,7 +12,7 @@
 
 面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理读取证据并返回带理由的裁决，默认失败关闭。0.2.1+ 宿主开箱注册随包只读 Agent Preset；宿主不具备 preset 注册能力时自动降级为无工具审查，并在 `/auto-review status` 显式标注 `degraded: true`。
 
-最近对齐：DeepSeek Harness `dsh-v0.3.0-rc.2`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-15）；真实 provider 的审查器调用未跑。
+最近对齐：DeepSeek Harness `dsh-v0.3.0-rc.3`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-17）；真实 provider 的审查器调用未跑。
 
 [安装](#三步上手) · [配置](#配置) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -555,7 +555,7 @@ config:
 ## 已知限制
 
 - **仍在使用同步会话读取。** `sessionEvents` 优先调用已弃用的 `Session.snapshotEvents()`，而不是异步 `readEvents()`；决策/审计/status 路径尚未迁移。分阶段方案见 [`docs/session-events-migration.md`](docs/session-events-migration.md)。
-- **`dsh-eval` 仍使用旧 spine demo。** 独立的评估组合仍挂载 `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2`（通过 overrides 固定 0.3.0-rc.2 peers）；本轮改了 row id 并保留 built-bin smoke，但没有迁移到 0.3.0 原生 agent spine，也没有在 rc.2 上跑真实 eval case。
+- **`dsh-eval` 仍使用旧 spine demo。** 独立的评估组合仍挂载 `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2`（通过 overrides 固定 0.3.0-rc.3 peers）；本轮改了 row id 并保留 built-bin smoke，但没有迁移到 0.3.0 原生 agent spine，也没有在 rc.2 上跑真实 eval case。
 - **裁决缓存只对完全相同的参数重放。** 指纹是 `工作区 + 工具 + 参数` 的 SHA-256；归一化只排序对象键，**不剥离** `date`、`time`、`timestamp`、`uuid`、`nonce`、`requestId` 等任何字段（见 `src/cache.ts`）。仅参数格式/键顺序不同不会拆开同一动作；任何字段值不同（包括仅日期/时间不同）都不会命中同一缓存。
 - **两种不同的暴露面，两种不同的解法——彼此不能互相替代。** *注入式*上下文（工作区指令文件、第三方插件注入）会被重新注入到任何新建的 agent 会话中；宿主运行时上下文快照在 pre-step 之后被重新接纳，明确不在防火墙承诺范围内，因此在 `reviewerProvider: fork` 与 `reviewerProvider: spawn` 下抵达审查器的内容完全相同——同一请求下实测逐字节一致。关闭它的是 `agent/pre-step` 来源过滤，且在两种 provider 下都有效；**仅切换到 `spawn` 并不能阻止工作区指令进入审查器。** 另一方面，`fork` 会用委派会话已完成的回合为子会话播种：那段历史已经是子会话自己的日志，而不是进入某一步的消息，因此过滤无法触及，只有 `spawn` 能避免，两者之间由审查器提示词的“不可信记录”围栏作为缓解。在上述两次追踪中，播种并未产生额外消息，因此其实际影响尚未量化。默认 preset 路径因此要求 preset-capable provider（`spawn`），这同时避免了播种；但显式配置 `reviewerProvider: fork` 且不使用 preset 时，该暴露面仍按上述分析存在。
 - 审查器需要可用的 LLM 路由（默认继承）；没有路由时，每次审查都会按 `fallbackPolicy` 回退——绝不会静默放行。
@@ -574,7 +574,7 @@ config:
 
 ## 与其他 DSH 插件的互操作性
 
-已对照 **DSH `0.3.0-rc.2`**（依赖图与测试套件；真实宿主审查器 activation 仍待验证）与 2026-10-05 实测的高星插件集验证。
+已对照 **DSH `0.3.0-rc.3`**（依赖图与测试套件；真实宿主审查器 activation 仍待验证）与 2026-10-05 实测的高星插件集验证。
 
 本插件**不干扰**其他插件，包括广泛安装的高星插件：
 
@@ -599,7 +599,7 @@ config:
 
 | 方面 | 状态 |
 |---|---|
-| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.2`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-15；真实 provider 调用未跑）：`engines.dsh >=0.2.2-0 <0.4.0-0`；回归测试覆盖 0.3.x `agent-message` relay 与 fs-search 预设配置。 |
+| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.3`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-17；真实 provider 调用未跑）：`engines.dsh >=0.2.2-0 <0.4.0-0`；回归测试覆盖 0.3.x `agent-message` relay 与 fs-search 预设配置。 |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | 平台 | 全部（宿主 answerer；可选 Web 审查面板，依赖会话投影能力） |
 | 模型 | 任意生成式模型（审查器默认继承会话代理的路由；`reviewerModel` 可覆盖），或本机非生成式的 `Phocinae-Largha-150M-v1` 决策模型（`reviewerBackend: phocinae`） |

@@ -11,7 +11,7 @@ name: Compat
 #      is exactly how a missing injected service surfaces.
 #   3. uninstall: the profile install must be fully reversible.
 # Host matrix: the declared host lines are probed - 0.2.2-rc.5 (0.2.2 latest),
-# 0.2.3-alpha.4 (0.2.3 alpha) and 0.3.0-rc.2 (0.3 rc) - on Node 24, the runtime
+# 0.2.3-alpha.4 (0.2.3 alpha) and 0.3.0-rc.3 (0.3 rc) - on Node 24, the runtime
 # `engines.node` admits.
 # Platform guard: every assertion here is platform-neutral. Platform-specific
 # behavior (Windows/macOS-only rows) is never asserted on this Linux runner.
@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: ['0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.2']
+        dsh: ['0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.3']
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
