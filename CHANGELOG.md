@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.1] - 2026-12-17
+
+### Changed
+
+- Align the development, test and CI baseline with DeepSeek Harness 0.3.0-rc.3 (Cordis 4.2.1): refresh `@deepseek-ai/dsh-*` devDependencies, workspace overrides, lockfile, compat matrix and compatibility docs, and add 0.3.0-rc.3 to the Workshop compatibility list. The real-host contract test now pins the rc.3 stack; no runtime behavior changes.
+
 ## [0.16.0] - 2026-12-15
 
 ### Added

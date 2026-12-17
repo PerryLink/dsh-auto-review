@@ -6,7 +6,7 @@
 
 # dsh-auto-review
 
-Current version `0.16.0`.
+Current version `0.16.1`.
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
