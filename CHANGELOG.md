@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.16.2] - 2026-12-18
+
+- Compatibility: verify against DeepSeek Harness 0.3.0-rc.4 and refresh the README verification stamps; devDependencies/toolchain pins are aligned to 0.3.0-rc.4 (engines.dsh/peers only append >=0.3.0-0 <0.4.0-0 where the previous range did not already admit it).
+
 ## [0.16.1] - 2026-12-17
 
 ### Changed
@@ -274,7 +280,7 @@ pm publish instead of pnpm publish.
 
 ### Fixed
 
-- **The published package cannot typecheck on the 0.2.1 line.** `src/invariant.ts` imported the `InvariantFailure` and `InvariantInstaller` types from `@deepseek-ai/dsh-invariants`, which the host REMOVED in `0.2.1-alpha.1` (upgrade guide `remove-runtime-invariants`), while the package's own peer band already admitted `>=0.2.1-0 <0.3.0`. Both shapes are now declared locally, together with the `invariants` service augmentation the removed package used to contribute 鈥?the companion's single `ctx.invariants.register(...)` call depends on it, so dropping the import without that augmentation would have moved the same failure one line down.
+- **The published package cannot typecheck on the 0.2.1 line.** `src/invariant.ts` imported the `InvariantFailure` and `InvariantInstaller` types from `@deepseek-ai/dsh-invariants`, which the host REMOVED in `0.2.1-alpha.1` (upgrade guide `remove-runtime-invariants`), while the package's own peer band already admitted `>=0.2.1-0 <0.3.0`. Both shapes are now declared locally, together with the `invariants` service augmentation the removed package used to contribute — the companion's single `ctx.invariants.register(...)` call depends on it, so dropping the import without that augmentation would have moved the same failure one line down.
 - The companion's behaviour is unchanged: `inject: ['invariants']` still parks its fiber in PENDING on a composition that provides no such service, which is every plain web profile (the row ships commented out in the bundle patch anyway).
 - The `@deepseek-ai/dsh-invariants` dev pin is dropped (the plugin pins and this pin had drifted apart, `0.2.1-alpha.1` vs `0.2.0-rc.2`), and `test/invariant.spec.ts` now loads the registry dynamically and skips its 23 cases when the host no longer ships the package, instead of failing at collection time.
 
