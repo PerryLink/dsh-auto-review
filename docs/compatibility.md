@@ -30,5 +30,5 @@ This file keeps no separate version matrix of its own.
 ## Known limitations
 
 - The unit suite runs against the pinned `0.3.0-rc.4` dev graph; `test/host-contract.spec.ts` mounts the real host stack (Agent Loop, Agent Preset registry, spawn provider, structured-output runtime) with a scripted LLM adapter. A live-provider reviewer call is not exercised.
-- The compat workflow probes `0.2.2-rc.5`, `0.2.3-alpha.4` and `0.3.0-rc.3` (row mount + keyless headless smoke), not every release admitted by the declared ranges.
+- The compat workflow probes `0.2.2-rc.5`, `0.2.3-alpha.4`, `0.3.0-rc.3` and `0.3.0-rc.4` (row mount + keyless headless smoke), not every release admitted by the declared ranges.
 - The browser client is covered by jsdom registration/page tests; it was not exercised in a live host in this pass.

@@ -6,7 +6,7 @@
 
 # dsh-auto-review
 
-当前版本 `0.16.2`。
+当前版本 `0.16.3`。
 
 **让第二个模型在审批链上替你裁决——人类零点击，危险操作零漏网。**
 
@@ -113,6 +113,8 @@ dsh plugin --profile <name> add dsh-auto-review
    ```
 
 **卸载**：`dsh plugin --profile web remove dsh-auto-review`（或从 profile patch 删掉该行）。
+
+**3–5 分钟可复现 Demo**：[`docs/DEMO.md`](https://github.com/PerryLink/dsh-auto-review/blob/main/docs/DEMO.md) —— 安装/验证、脚本化真实宿主对一次 `bash` 提权的审查、预期裁决与其断言的事件/日志证据，以及该 Demo 不证明什么的限制。
 
 <details>
 <summary>从 DSH Desktop 市场安装</summary>
@@ -574,7 +576,7 @@ config:
 
 ## 与其他 DSH 插件的互操作性
 
-已对照 **DSH `0.3.0-rc.4`**（依赖图与测试套件；真实宿主审查器 activation 仍待验证）与 2026-10-05 实测的高星插件集验证。
+已对照 **DSH `0.3.0-rc.4`**（依赖图与测试套件；真实宿主审查器路径由脚本化模型的合约测试覆盖，真实 provider 调用未跑）与 2026-10-05 实测的高星插件集验证。
 
 本插件**不干扰**其他插件，包括广泛安装的高星插件：
 
@@ -594,6 +596,17 @@ config:
 - **Official Auto preset.** The answerer defers when the session's permission preset is the official Auto: it reads `permissionPresets.current(session) === 'auto'` (falling back to the last `permission/preset` event when the service is not ready). It does not compete for the Auto reviewer; the pre-execute supervision gate also skips Auto sessions. The official Auto row is `auto-review`; this bundle's row is `dsh-auto-review`.
 
 静态证据：`dsh-plugin-doctor` 的 K10–K13 在本仓全部为 `pass`。
+
+### Trust Suite
+
+`dsh-auto-review` 是 PerryLink Trust Suite 的决策层。它写出仅日志的 `autoReview/verdict`（以及 `autoReview/rejection`）审计事件；同级插件无需代码耦合即可消费：
+
+- [dsh-permission-rules](https://github.com/PerryLink/dsh-permission-rules)：在同一审批接缝上产出 `ask`；两者都挂载时，`dsh-auto-review` 负责回答这些 `ask`。
+- [dsh-audit-log](https://github.com/PerryLink/dsh-audit-log)：只追加的哈希链审计日志；默认 `autoIngest` 监听 `autoReview/verdict`（含 0.3.x 的 `plugin:` 记录拼写），供之后 `verify` 与导出。
+- [dsh-review-inbox](https://github.com/PerryLink/dsh-review-inbox)：面向 auto-review fallback 与权限规则 ask 的本地人工例外队列；它记录人的 approve/reject/supersede 决定，**不会**重放或批准工具调用本身。
+- [dsh-review-lenses](https://github.com/PerryLink/dsh-review-lenses)：审查视图滤镜（SQL 迁移、密钥泄露、IaC 风险、API 破坏），补充审查流程；不回写审批裁决。
+
+**闭环**：`permission-rules` 产出 ask → `auto-review` 给出裁决 → `review-inbox` 承载人工例外 → `audit-log` 保存证据链。各包独立安装且均为可选；`dsh-auto-review` 不导入、不启动也不依赖它们，本节不表示已完成经过认证的 GUI 端到端测试。各仓当前安装/发布状态请以其仓库为准。
 
 ## 兼容性
 

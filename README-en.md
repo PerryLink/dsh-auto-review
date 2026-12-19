@@ -6,7 +6,7 @@
 
 # dsh-auto-review
 
-Current version `0.16.2`.
+Current version `0.16.3`.
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
@@ -109,6 +109,8 @@ When an action crosses the sandbox boundary, `dsh-auto-review` hands the approva
    ```
 
 **Uninstall**: `dsh plugin --profile web remove dsh-auto-review` (or remove the row from the profile patch).
+
+**3–5 minute reproducible demo**: [`docs/DEMO.md`](https://github.com/PerryLink/dsh-auto-review/blob/main/docs/DEMO.md) — install/verify, a scripted real-host review of a `bash` escalation, the expected verdict and the event/log evidence it asserts, and the limits of what the demo does not prove.
 
 <details>
 <summary>Install from the DSH Desktop market</summary>
@@ -574,7 +576,7 @@ The generative reviewer is one read-only subagent per `ai`-policy request (a pre
 
 ## Interoperability with other DSH plugins
 
-Verified against **DSH `0.3.0-rc.4`** (dependency graph and test suite; live-host reviewer activation is still pending) and the high-star plugin set surveyed on 2026-10-05.
+Verified against **DSH `0.3.0-rc.4`** (dependency graph and test suite; the real-host reviewer path is covered by a contract test with a scripted model, while a live-provider call is not exercised) and the high-star plugin set surveyed on 2026-10-05.
 
 This plugin **does not interfere** with other plugins, including the widely installed high-star ones:
 
@@ -594,6 +596,17 @@ This plugin **does not interfere** with other plugins, including the widely inst
 - **Official Auto preset.** The answerer defers when the session's permission preset is the official Auto: it reads `permissionPresets.current(session) === 'auto'` (falling back to the last `permission/preset` event when the service is not ready). It does not compete for the Auto reviewer; the pre-execute supervision gate also skips Auto sessions. The official Auto row is `auto-review`; this bundle's row is `dsh-auto-review`.
 
 Static evidence: `dsh-plugin-doctor` K10–K13 report `pass` for every check on this repository.
+
+### Trust Suite
+
+`dsh-auto-review` is the decision layer of the PerryLink Trust Suite. It emits log-only `autoReview/verdict` (and `autoReview/rejection`) audit events; the sibling packages can consume them without code coupling:
+
+- [dsh-permission-rules](https://github.com/PerryLink/dsh-permission-rules) produces `ask` decisions on the same approval seam; with both mounted, `dsh-auto-review` answers those asks.
+- [dsh-audit-log](https://github.com/PerryLink/dsh-audit-log) — append-only hash-chained audit log; its default `autoIngest` listens for `autoReview/verdict` (including the 0.3.x `plugin:` record spelling), so verdicts can be verified and exported later.
+- [dsh-review-inbox](https://github.com/PerryLink/dsh-review-inbox) — local human-exception queue for auto-review fallbacks and permission-rule asks; it records a human approve/reject/supersede decision and does not replay or approve the tool call itself.
+- [dsh-review-lenses](https://github.com/PerryLink/dsh-review-lenses) — review-view lenses (SQL migration, secret leak, IaC risk, API break) that complement the review workflow; they do not feed back into the approval verdict.
+
+**Loop**: `permission-rules` asks → `auto-review` returns a verdict → `review-inbox` holds human exceptions → `audit-log` keeps the evidence chain. Each package is independently installable and optional; `dsh-auto-review` does not import, start or require any of them, and this section is not a claim of a certified end-to-end GUI test. Check each repository for its current install/publication status.
 
 ## Compatibility
 

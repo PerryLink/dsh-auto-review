@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-19
+
+### Docs
+
+- Add the Trust Suite closed-loop section (`dsh-permission-rules`, `dsh-audit-log`, `dsh-review-inbox`, `dsh-review-lenses`) to README-en and README, with the boundary that this is not a certified end-to-end GUI test.
+- Add `docs/DEMO.md`: a keyless, reproducible 3–5 minute install + real-host scripted-review demo, its expected verdict/evidence and its limits; link it from the README setup step.
+- Align the compatibility doc and real-host contract test labels with the pinned DSH 0.3.0-rc.4 stack, and describe the real-host path accurately (scripted model, no live-provider call).
+
 ## [0.16.2] - 2026-12-18
 
 - Compatibility: verify against DeepSeek Harness 0.3.0-rc.4 and refresh the README verification stamps; devDependencies/toolchain pins are aligned to 0.3.0-rc.4 (engines.dsh/peers only append >=0.3.0-0 <0.4.0-0 where the previous range did not already admit it).

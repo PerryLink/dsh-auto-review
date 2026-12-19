@@ -1,5 +1,5 @@
 /**
- * Real-host reviewer contract on the pinned DSH 0.3.0-rc.3 stack.
+ * Real-host reviewer contract on the pinned DSH 0.3.0-rc.4 stack.
  *
  * Unlike the scripted subagent harness, this test mounts the production Agent
  * Loop, Agent Preset registry, in-process spawn provider, structured-output
@@ -122,7 +122,7 @@ async function mountRealHost(): Promise<{
   return { ctx, parent, adapter, callId }
 }
 
-describe('real-host reviewer contract (DSH 0.3.0-rc.3)', () => {
+describe('real-host reviewer contract (DSH 0.3.0-rc.4)', () => {
   it('admits the relayed task, runs the bundled read-only preset, and settles a structured verdict', async () => {
     const { ctx, parent, adapter, callId } = await mountRealHost()
     const outcome = await ctx.approval.request({
