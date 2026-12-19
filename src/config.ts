@@ -344,6 +344,12 @@ export interface Config {
    */
   guardAutoAllowed?: boolean
   /**
+   * Whether the reviewer child's read-only tools (`read`, `glob`, `grep`) may
+   * inspect paths outside the session workspace `cwd` (resolved through
+   * `realpath` to block symlink escapes). Default `false` (confined to `cwd`).
+   */
+  allowExternalRead?: boolean
+  /**
    * What a supervision review does when the reviewer fails, the per-turn
    * budget is exhausted, or the circuit breaker is open. `'deny'` (default)
    * vetoes the call; `'allow'` leaves the host's allow in place. This is
@@ -438,6 +444,8 @@ export interface ResolvedConfig {
   readonly fallbackPolicy: FallbackPolicy
   /** Whether the pre-execute veto-only supervision layer is enabled. */
   readonly guardAutoAllowed: boolean
+  /** Whether reviewer children may read outside the session workspace `cwd`. */
+  readonly allowExternalRead: boolean
   /** The supervision failure/budget fallback. */
   readonly guardFallbackPolicy: GuardFallbackPolicy
   /** What a deny verdict settles with; see {@link DenyPolicy}. */
@@ -526,6 +534,7 @@ export const Config = z.object({
   reviewerTools: z.array(z.string()).default(['read', 'glob', 'grep']),
   fallbackPolicy: FALLBACK.default('rejected'),
   guardAutoAllowed: z.boolean().default(false),
+  allowExternalRead: z.boolean().default(false),
   guardFallbackPolicy: z.union(['deny', 'allow'] as const).default('deny'),
   denyPolicy: DENY.default('reject'),
   maxReviewsPerTurn: z.number().default(10),
@@ -764,6 +773,7 @@ export function resolveConfig(config: ConfigInput = {}): ResolvedConfig {
     reviewerTools,
     fallbackPolicy: config.fallbackPolicy ?? 'rejected',
     guardAutoAllowed: config.guardAutoAllowed ?? false,
+    allowExternalRead: config.allowExternalRead ?? false,
     guardFallbackPolicy: config.guardFallbackPolicy ?? 'deny',
     denyPolicy: config.denyPolicy ?? 'reject',
     maxReviewsPerTurn: config.maxReviewsPerTurn ?? 10,

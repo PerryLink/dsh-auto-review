@@ -14,7 +14,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { BlockAssembler, ReasoningEffortId, type ContentBlock, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { CallId } from './call-id.ts'
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
-import { sessionEvents } from './session-events.ts'
+import { sessionEvents, sessionEventsAsync } from './session-events.ts'
 import { readToolResult, toolResultText } from './session-message.ts'
 import type { ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-subagent'
@@ -446,6 +446,7 @@ export function buildReviewPrompt(
   override?: OverrideContext,
   verdictChannel: 'structured_output' | 'text' = 'structured_output',
   mode: ReviewMode = 'approval',
+  events?: readonly SessionEvent[],
 ): string {
   const workspace = request.agent.session.header.cwd ?? '(unknown)'
   const rules = config.riskRules.length > 0
@@ -466,8 +467,9 @@ export function buildReviewPrompt(
       'an allow — judge the current evidence normally, but count the explicit human',
       'authorization as strong evidence of legitimacy.',
     ].join('\n')
-  const context = renderCallContext(sessionEvents(request.agent.session), request.callId, config.reasonMaxChars)
-  const transcript = buildContextSection(sessionEvents(request.agent.session), config.contextBudget)
+  const resolvedEvents = events ?? sessionEvents(request.agent.session)
+  const context = renderCallContext(resolvedEvents, request.callId, config.reasonMaxChars)
+  const transcript = buildContextSection(resolvedEvents, config.contextBudget)
   const transcriptSection = transcript === ''
     ? ''
     : `\nRecent session transcript (presented content, most recent last):\n${transcript}\n`
@@ -578,10 +580,11 @@ export function parseVerdict(value: unknown, reasonMaxChars: number): ReviewerVe
 export function buildPhocinaeEvidence(
   request: ApprovalRequest,
   override?: OverrideContext,
+  events?: readonly SessionEvent[],
 ): PhocinaeEvidence {
   const argumentsText = request.callId === undefined
     ? undefined
-    : sanitizedArgumentsText(sessionEvents(request.agent.session), request.callId)
+    : sanitizedArgumentsText(events ?? sessionEvents(request.agent.session), request.callId)
   return {
     toolName: request.toolName,
     ...argumentsText === undefined ? {} : { argumentsText },
@@ -632,7 +635,8 @@ export async function runReview(
   // plain HTTP call to a loopback process. Checked first so an offline or
   // key-less deployment never falls into the generative path.
   if (config.reviewerBackend === 'phocinae') {
-    const resolution = await runPhocinaeReview(buildPhocinaeEvidence(request, override), config, request.signal)
+    const events = await sessionEventsAsync(request.agent.session)
+    const resolution = await runPhocinaeReview(buildPhocinaeEvidence(request, override, events), config, request.signal)
     return { ...resolution, reviewerPath: 'phocinae', reviewerProvider: 'phocinae' }
   }
   // Three reviewer paths, because the host moved twice: dsh <= 0.2.1-alpha
@@ -841,7 +845,8 @@ async function runReviewStructured(
       reviewerProvider: provider,
     }
   }
-  const promptText = buildReviewPrompt(request, config, override, 'structured_output', mode)
+  const events = await sessionEventsAsync(request.agent.session)
+  const promptText = buildReviewPrompt(request, config, override, 'structured_output', mode, events)
   const prompt: ContentBlock[] = [{ type: 'text', text: promptText }]
   // Reserve the child identity BEFORE the start call: the in-process driver
   // wakes the child's loop while the start is still resolving, and on
@@ -982,7 +987,8 @@ async function runReviewInline(
   override?: OverrideContext,
   mode: ReviewMode = 'approval',
 ): Promise<ReviewResolution> {
-  const route = latestReviewerRoute(request.agent.session)
+  const events = await sessionEventsAsync(request.agent.session)
+  const route = latestReviewerRoute(request.agent.session, events)
   if (route === undefined) {
     return {
       fallback: 'unavailable',
@@ -992,7 +998,7 @@ async function runReviewInline(
     }
   }
   const model = config.reviewerModel ?? route.model
-  const promptText = buildReviewPrompt(request, config, override, 'text', mode)
+  const promptText = buildReviewPrompt(request, config, override, 'text', mode, events)
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => {
@@ -1072,8 +1078,11 @@ async function runReviewInline(
  * @param session - the session that is asking for approval.
  * @returns the route, or undefined when no complete header exists yet.
  */
-function latestReviewerRoute(session: ApprovalRequest['agent']['session']): { provider: string; model: string } | undefined {
-  const events = sessionEvents(session)
+function latestReviewerRoute(
+  session: ApprovalRequest['agent']['session'],
+  preloadedEvents?: readonly SessionEvent[],
+): { provider: string; model: string } | undefined {
+  const events = preloadedEvents ?? sessionEvents(session)
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index]
     if (event === undefined) continue

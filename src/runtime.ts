@@ -14,8 +14,8 @@ import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm/mes
 // Type-only: declares this plugin's producer-owned message source kind.
 import type {} from './message-source.ts'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
-import type { Session, SessionEventMap, SessionId } from '@deepseek-ai/dsh-session'
-import { sessionEvents } from './session-events.ts'
+import type { Session, SessionEvent, SessionEventMap, SessionId } from '@deepseek-ai/dsh-session'
+import { sessionEvents, sessionEventsAsync } from './session-events.ts'
 import type { ApprovalOutcome, ApprovalRequest, ApprovalRequestId } from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-user-approval'
 // Type-only: the optional Settings service used to suppress its own auto-generated page.
@@ -30,7 +30,7 @@ import { auditRecordEventType, isMarkedAuditEvent, isUnmarkedHostVersion, loadAp
 import { fingerprint, VerdictCache } from './cache.ts'
 import { hasAiPolicy, resolveConfig, riskExceeds } from './config.ts'
 import type { Config, ResolvedConfig, ToolReviewPolicy } from './config.ts'
-import { guardReviewerContext, ReviewerChildren } from './isolation.ts'
+import { guardReviewerContext, guardReviewerReadSurface, ReviewerChildren } from './isolation.ts'
 import { messages } from './messages.ts'
 import { makeAutoReviewProjection, viewAutoReview } from './projection.ts'
 import type { AutoReviewProjection, AutoReviewProjectionState } from './projection-types.ts'
@@ -56,6 +56,7 @@ import {
   reviewStats,
   type AutoReviewFallback,
   type AutoReviewVerdictId,
+  type OverrideMatchContext,
   type ReviewerPath,
 } from './events.ts'
 import { isReviewFailure, newCircuitId, newRejectionId, newVerdictId, presetCapableProvider, redactReviewerText, runReview, sanitizeArguments, sanitizedArgumentsText, truncate } from './review.ts'
@@ -218,19 +219,27 @@ interface MemoryVerdict {
   readonly escalated?: true
   /** Set when the verdict came from the opt-in pre-execute supervision gate. */
   readonly mode?: 'supervision'
+  /** Optional fine-grained fingerprint of the denied call for `/auto-review approve`. */
+  readonly argsFingerprint?: string
+  /** Optional workspace cwd of the denied call for `/auto-review approve`. */
+  readonly workspace?: string
 }
 
 /** One in-memory denial record for `/auto-review approve` (newest first). */
 interface MemoryDenial {
   readonly id: string
   readonly toolName: string
+  readonly argsFingerprint?: string
+  readonly workspace?: string
 }
 
-/** One in-memory single-use human override (consumed by the next same-tool review). */
+/** One in-memory single-use human override (consumed by the next matching review). */
 interface MemoryOverride {
   readonly reviewId: string
   readonly toolName: string
   readonly at: number
+  readonly argsFingerprint?: string
+  readonly workspace?: string
 }
 
 /**
@@ -583,7 +592,12 @@ export class AutoReviewRuntime {
     // verdict has no `outcome`).
     const rejection = verdict.denial && verdict.escalated !== true
     if (rejection) {
-      memory.denies.unshift({ id: verdict.id, toolName: verdict.toolName })
+      memory.denies.unshift({
+        id: verdict.id,
+        toolName: verdict.toolName,
+        ...(verdict.argsFingerprint === undefined ? {} : { argsFingerprint: verdict.argsFingerprint }),
+        ...(verdict.workspace === undefined ? {} : { workspace: verdict.workspace }),
+      })
       if (memory.denies.length > MEMORY_DENIES_CAP) memory.denies.length = MEMORY_DENIES_CAP
     }
     // The same outcome also feeds the process-lifetime
@@ -611,26 +625,63 @@ export class AutoReviewRuntime {
   }
 
   /** The per-turn metrics the caller should read: event folds on marker-aware hosts, the memory mirror otherwise. */
-  private verdictsInOpenTurn(session: Session, memory: SessionMemory): number {
-    return this.auditMayAppend() ? autoReviewsInOpenTurn(sessionEvents(session)) : memory.verdicts.length
+  private verdictsInOpenTurn(session: Session, memory: SessionMemory, events?: readonly SessionEvent[]): number {
+    return this.auditMayAppend() ? autoReviewsInOpenTurn(events ?? sessionEvents(session)) : memory.verdicts.length
   }
 
-  private failuresInOpenTurn(session: Session, memory: SessionMemory): number {
-    return this.auditMayAppend() ? autoReviewFailuresInOpenTurn(sessionEvents(session)) : memory.failures
+  private failuresInOpenTurn(session: Session, memory: SessionMemory, events?: readonly SessionEvent[]): number {
+    return this.auditMayAppend() ? autoReviewFailuresInOpenTurn(events ?? sessionEvents(session)) : memory.failures
   }
 
-  private circuitFor(session: Session, memory: SessionMemory): SessionEventMap['autoReview/circuit'] | undefined {
-    return this.auditMayAppend() ? circuitInOpenTurn(sessionEvents(session)) : memory.circuit
+  private circuitFor(session: Session, memory: SessionMemory, events?: readonly SessionEvent[]): SessionEventMap['autoReview/circuit'] | undefined {
+    return this.auditMayAppend() ? circuitInOpenTurn(events ?? sessionEvents(session)) : memory.circuit
   }
 
   /** The pending one-shot override for a tool: the event fold on marker-aware hosts, the memory mirror otherwise. */
-  private activeOverrideFor(session: Session, memory: SessionMemory, toolName: string, now: number): AutoReviewVerdictId | undefined {
-    if (this.auditMayAppend()) return activeOverride(sessionEvents(session), toolName, this.config.overrideTtlMs, now)
+  private activeOverrideFor(
+    session: Session,
+    memory: SessionMemory,
+    toolName: string,
+    now: number,
+    match?: OverrideMatchContext,
+    events?: readonly SessionEvent[],
+  ): AutoReviewVerdictId | undefined {
+    if (this.auditMayAppend()) {
+      return activeOverride(events ?? sessionEvents(session), toolName, this.config.overrideTtlMs, now, match)
+    }
     const index = memory.overrides.findIndex(override =>
-      override.toolName === toolName && now - override.at <= this.config.overrideTtlMs)
+      override.toolName === toolName
+      && now - override.at <= this.config.overrideTtlMs
+      && (override.argsFingerprint === undefined || match?.argsFingerprint === override.argsFingerprint)
+      && (override.workspace === undefined || match?.workspace === override.workspace))
     if (index < 0) return undefined
     const [override] = memory.overrides.splice(index, 1)
     return override === undefined ? undefined : override.reviewId as unknown as AutoReviewVerdictId
+  }
+
+  /** Deterministic fingerprint of one presented call (independent of cache settings). */
+  private callFingerprint(
+    events: readonly SessionEvent[],
+    toolName: string,
+    callId: CallId | undefined,
+    workspace: string,
+  ): string | undefined {
+    if (callId === undefined) return undefined
+    const lookup = resolvePresentedCall(events, callId)
+    if (lookup.outcome !== 'found' || lookup.call.callId !== String(callId)) return undefined
+    return fingerprint(toolName, lookup.call.argumentsText, workspace)
+  }
+
+  /** Deterministic fingerprint of one supervision execution's arguments. */
+  private supervisionArgsFingerprint(exec: ToolExecution): string | undefined {
+    if (exec.arguments === undefined) return undefined
+    let raw: string
+    try {
+      raw = JSON.stringify(exec.arguments)
+    } catch {
+      return undefined
+    }
+    return fingerprint(exec.name, raw, exec.agent?.session.header.cwd ?? '')
   }
 
   /** Turn-scoped statistics from the in-memory mirror (audit-disabled hosts), in the {@link reviewStats} shape. */
@@ -776,6 +827,12 @@ export class AutoReviewRuntime {
    * @returns the closed approval outcome.
    */
   answer(request: ApprovalRequest, next: () => Promise<ApprovalOutcome>): Promise<ApprovalOutcome> {
+    // answerCore is async, so event-reader failures would otherwise surface as a
+    // rejected promise. Preserve the public answerer's synchronous failure
+    // contract by touching the memory mirror (which reads the event log) first.
+    if (!this.reviewerSessions.has(request.agent.id)) {
+      this.memoryFor(request.agent.session)
+    }
     return this.answerCore(request, next)
   }
 
@@ -790,7 +847,8 @@ export class AutoReviewRuntime {
     }
     let outcome: ApprovalOutcome = 'rejected'
     try {
-      const approvalId = correlateApprovalId(sessionEvents(request.agent.session), request.toolName, request.callId)
+      const initialEvents = await sessionEventsAsync(request.agent.session)
+      const approvalId = correlateApprovalId(initialEvents, request.toolName, request.callId)
       if (approvalId !== undefined) {
         receipt.approvalId = approvalId
       }
@@ -837,7 +895,8 @@ export class AutoReviewRuntime {
     if (agent === undefined || this.reviewerSessions.has(agent.id)) return next()
     const session = agent.session
     const memory = this.memoryFor(session)
-    const enabled = effectiveAutoReviewState(sessionEvents(session)) ?? memory.enabledOverride ?? this.config.enableByDefault
+    const events = await sessionEventsAsync(session)
+    const enabled = effectiveAutoReviewState(events) ?? memory.enabledOverride ?? this.config.enableByDefault
     if (!enabled) return next()
     if (this.isAutoPermissionPreset(session)) return next()
     const request: ApprovalRequest = {
@@ -904,14 +963,15 @@ export class AutoReviewRuntime {
     base: PreToolDecision,
   ): Promise<PreToolDecision> {
     const session = request.agent.session
-    if (this.verdictsInOpenTurn(session, memory) >= this.config.maxReviewsPerTurn
-      || this.failuresInOpenTurn(session, memory) >= this.config.maxFailuresPerTurn) {
+    const events = await sessionEventsAsync(session)
+    if (this.verdictsInOpenTurn(session, memory, events) >= this.config.maxReviewsPerTurn
+      || this.failuresInOpenTurn(session, memory, events) >= this.config.maxFailuresPerTurn) {
       return this.supervisionFallback(exec, request, base, {
         fallback: 'unavailable',
         error: 'auto-review supervision budget exhausted',
       }, 0)
     }
-    const circuit = this.circuitFor(session, memory)
+    const circuit = this.circuitFor(session, memory, events)
     if (circuit !== undefined) {
       return this.supervisionFallback(exec, request, base, {
         fallback: 'unavailable',
@@ -919,7 +979,13 @@ export class AutoReviewRuntime {
       }, 0)
     }
     const started = Date.now()
-    const overrideId = this.activeOverrideFor(session, memory, exec.name, started)
+    const workspace = session.header.cwd ?? ''
+    const argsFingerprint = this.supervisionArgsFingerprint(exec)
+    const overrideMatch: OverrideMatchContext = {
+      ...(argsFingerprint === undefined ? {} : { argsFingerprint }),
+      ...(workspace === '' ? {} : { workspace }),
+    }
+    const overrideId = this.activeOverrideFor(session, memory, exec.name, started, overrideMatch, events)
     const override = overrideId === undefined ? undefined : { reviewId: overrideId, toolName: exec.name }
     const cacheKey = override === undefined ? this.supervisionCacheKey(exec) : undefined
     let resolution: ReviewResolution
@@ -988,14 +1054,21 @@ export class AutoReviewRuntime {
       auditOk = this.probeAuditResult(result)
     }
     if (!auditOk) {
-      this.recordVerdictMemory(memory, { id: String(reviewId), toolName: exec.name, denial: veto, mode: 'supervision' })
+      this.recordVerdictMemory(memory, {
+        id: String(reviewId),
+        toolName: exec.name,
+        denial: veto,
+        mode: 'supervision',
+        ...(argsFingerprint === undefined ? {} : { argsFingerprint }),
+        ...(workspace === '' ? {} : { workspace }),
+      })
     }
     if (!veto) return base
     const text = auditOk
       ? denyResultText(reviewId, exec.name, reason)
       : plainDenyResultText(exec.name, reason)
     this.recordFeedback(session.id, exec.callId, `${text}\n${this.config.denyGuidance}`)
-    this.checkCircuit(request)
+    this.checkCircuit(request, sessionEvents(session))
     return { kind: 'deny', reason: text }
   }
 
@@ -1066,7 +1139,7 @@ export class AutoReviewRuntime {
     return { ...circuit, trip: { ...circuit.trip } }
   }
 
-  private answerCore(request: ApprovalRequest, next: () => Promise<ApprovalOutcome>, receipt?: ReviewReceipt): Promise<ApprovalOutcome> {
+  private async answerCore(request: ApprovalRequest, next: () => Promise<ApprovalOutcome>, receipt?: ReviewReceipt): Promise<ApprovalOutcome> {
     // Anti-recursion: a reviewer child's own approval asks go to the human chain.
     if (this.reviewerSessions.has(request.agent.id)) {
       if (receipt !== undefined) {
@@ -1076,7 +1149,8 @@ export class AutoReviewRuntime {
     }
     const session = request.agent.session
     const memory = this.memoryFor(session)
-    const enabled = effectiveAutoReviewState(sessionEvents(session)) ?? memory.enabledOverride ?? this.config.enableByDefault
+    const events = await sessionEventsAsync(session)
+    const enabled = effectiveAutoReviewState(events) ?? memory.enabledOverride ?? this.config.enableByDefault
     if (!enabled) {
       if (receipt !== undefined) {
         receipt.reason = 'session-disabled'
@@ -1096,11 +1170,11 @@ export class AutoReviewRuntime {
     }
     const needsArguments = this.config.riskRules.some(rule => rule.field === 'arguments')
     const argumentsText = needsArguments && request.callId !== undefined
-      ? sanitizedArgumentsText(sessionEvents(session), request.callId)
+      ? sanitizedArgumentsText(events, request.callId)
       : undefined
     const { policy, source } = policyFor(this.config, request, argumentsText)
     if (policy === 'never') {
-      return this.neverReject(request, source, receipt)
+      return this.neverReject(request, source, receipt, events)
     }
     if (policy !== 'ai') {
       if (receipt !== undefined) {
@@ -1111,19 +1185,19 @@ export class AutoReviewRuntime {
     // Separate budgets: real AI verdicts vs reviewer failures. A broken
     // reviewer burns the failure budget (then delegates) without eating the
     // AI-decision budget, and vice versa.
-    if (this.verdictsInOpenTurn(session, memory) >= this.config.maxReviewsPerTurn) {
+    if (this.verdictsInOpenTurn(session, memory, events) >= this.config.maxReviewsPerTurn) {
       if (receipt !== undefined) {
         receipt.reason = 'review-budget'
       }
       return next()
     }
-    if (this.failuresInOpenTurn(session, memory) >= this.config.maxFailuresPerTurn) {
+    if (this.failuresInOpenTurn(session, memory, events) >= this.config.maxFailuresPerTurn) {
       if (receipt !== undefined) {
         receipt.reason = 'failure-budget'
       }
       return next()
     }
-    const circuit = this.circuitFor(session, memory)
+    const circuit = this.circuitFor(session, memory, events)
     if (circuit !== undefined) {
       if (receipt !== undefined) {
         receipt.category = 'circuit'
@@ -1133,7 +1207,7 @@ export class AutoReviewRuntime {
       }
       return this.circuitSettle(request, circuit, next)
     }
-    const approvalId = correlateApprovalId(sessionEvents(session), request.toolName, request.callId)
+    const approvalId = correlateApprovalId(events, request.toolName, request.callId)
     if (approvalId === undefined) {
       // The audit chain cannot be completed (verdict → approval/asked); treat
       // as an internal unavailability, never as a grant.
@@ -1142,7 +1216,13 @@ export class AutoReviewRuntime {
         error: 'cannot correlate the pending approval/asked audit event',
       }, next, 0, receipt)
     }
-    const overrideId = this.activeOverrideFor(session, memory, request.toolName, Date.now())
+    const workspace = session.header.cwd ?? ''
+    const argsFingerprint = this.callFingerprint(events, request.toolName, request.callId, workspace)
+    const overrideMatch: OverrideMatchContext = {
+      ...(argsFingerprint === undefined ? {} : { argsFingerprint }),
+      ...(workspace === '' ? {} : { workspace }),
+    }
+    const overrideId = this.activeOverrideFor(session, memory, request.toolName, Date.now(), overrideMatch, events)
     const override: OverrideContext | undefined = overrideId === undefined
       ? undefined
       : { reviewId: overrideId, toolName: request.toolName }
@@ -1160,7 +1240,12 @@ export class AutoReviewRuntime {
    * @param source - the matched risk rule or policy table entry.
    * @returns the closed rejection.
    */
-  private neverReject(request: ApprovalRequest, source: string, receipt?: ReviewReceipt): Promise<ApprovalOutcome> {
+  private async neverReject(
+    request: ApprovalRequest,
+    source: string,
+    receipt?: ReviewReceipt,
+    preloadedEvents?: readonly SessionEvent[],
+  ): Promise<ApprovalOutcome> {
     const rejectionId = newRejectionId()
     const reason = truncate(source, this.config.reasonMaxChars)
     if (receipt !== undefined) {
@@ -1168,7 +1253,8 @@ export class AutoReviewRuntime {
       receipt.reason = reason
       receipt.reviewId = String(rejectionId)
     }
-    const approvalId = correlateApprovalId(sessionEvents(request.agent.session), request.toolName, request.callId)
+    const events = preloadedEvents ?? await sessionEventsAsync(request.agent.session)
+    const approvalId = correlateApprovalId(events, request.toolName, request.callId)
     const session = request.agent.session
     const memory = this.memoryFor(session)
     let auditOk = this.auditMayAppend()
@@ -1208,11 +1294,11 @@ export class AutoReviewRuntime {
    * @returns the fingerprint, or undefined to skip the cache (fail-closed:
    *   the request then runs the reviewer as before).
    */
-  private fingerprintFor(request: ApprovalRequest): string | undefined {
+  private fingerprintFor(request: ApprovalRequest, preloadedEvents?: readonly SessionEvent[]): string | undefined {
     if (this.config.verdictCacheTtlMs <= 0) return undefined
     if (this.config.contextBudget.turns > 0) return undefined
     if (request.callId === undefined) return undefined
-    const lookup = resolvePresentedCall(sessionEvents(request.agent.session), request.callId)
+    const lookup = resolvePresentedCall(preloadedEvents ?? sessionEvents(request.agent.session), request.callId)
     // Only the pending call's OWN row is replayable: an enclosing PTC
     // `run_code` row is shared by every sub-call in the program, so two
     // different inner calls would collide on one cached verdict.
@@ -1257,7 +1343,8 @@ export class AutoReviewRuntime {
   ): Promise<ApprovalOutcome> {
     if (this.disposed) return 'rejected'
     const started = Date.now()
-    const cacheKey = this.fingerprintFor(request)
+    const preEvents = await sessionEventsAsync(request.agent.session)
+    const cacheKey = this.fingerprintFor(request, preEvents)
     let resolution: ReviewResolution
     let cached = false
     if (cacheKey !== undefined && override === undefined) {
@@ -1347,11 +1434,15 @@ export class AutoReviewRuntime {
       auditOk = this.probeAuditResult(result)
     }
     if (!auditOk) {
+      const workspace = request.agent.session.header.cwd ?? ''
+      const argsFingerprint = this.callFingerprint(preEvents, request.toolName, request.callId, workspace)
       this.recordVerdictMemory(this.memoryFor(request.agent.session), {
         id: String(reviewId),
         toolName: request.toolName,
         denial: resolution.decision === 'deny' || (overridden && outcome === 'rejected'),
         ...denyEscalates ? { escalated: true as const } : {},
+        ...(argsFingerprint === undefined ? {} : { argsFingerprint }),
+        ...(workspace === '' ? {} : { workspace }),
       })
     }
     // `denyPolicy: 'ask'` lands here too: the deny was audited above (without
@@ -1361,9 +1452,10 @@ export class AutoReviewRuntime {
     if (outcome === undefined) return next()
     if (resolution.decision === 'deny') {
       this.recordDenyReason(request.agent.session.id, request.callId, request.toolName, reviewId, resolution.reason)
-      const circuitTriggered = this.checkCircuit(request)
+      const postEvents = sessionEvents(request.agent.session)
+      const circuitTriggered = this.checkCircuit(request, postEvents)
       if (receipt !== undefined) {
-        const circuit = this.circuitFor(request.agent.session, this.memoryFor(request.agent.session))
+        const circuit = this.circuitFor(request.agent.session, this.memoryFor(request.agent.session), sessionEvents(request.agent.session))
         if (circuit !== undefined) {
           // 回执由调用方持有，不能泄漏会影响后续审批的内部熔断状态。
           receipt.circuit = this.circuitSnapshot(circuit)
@@ -1382,9 +1474,10 @@ export class AutoReviewRuntime {
         reviewId,
         `${resolution.reason} (risk ${resolution.riskLevel} exceeds the configured maxAutoAllow ${this.config.riskPolicy.maxAutoAllow}; the allow verdict was overridden)`,
       )
-      const circuitTriggered = this.checkCircuit(request)
+      const postEvents = sessionEvents(request.agent.session)
+      const circuitTriggered = this.checkCircuit(request, postEvents)
       if (receipt !== undefined) {
-        const circuit = this.circuitFor(request.agent.session, this.memoryFor(request.agent.session))
+        const circuit = this.circuitFor(request.agent.session, this.memoryFor(request.agent.session), sessionEvents(request.agent.session))
         if (circuit !== undefined) {
           // 回执由调用方持有，不能泄漏会影响后续审批的内部熔断状态。
           receipt.circuit = this.circuitSnapshot(circuit)
@@ -1519,20 +1612,21 @@ export class AutoReviewRuntime {
    * commits first — the pair must stay turn-enclosed).
    * @param request - the request whose denial may trip the breaker.
    */
-  private checkCircuit(request: ApprovalRequest): boolean {
+  private checkCircuit(request: ApprovalRequest, preloadedEvents?: readonly SessionEvent[]): boolean {
     const session = request.agent.session
     const memory = this.memoryFor(session)
     let auditOk = this.auditMayAppend()
-    if ((auditOk ? circuitInOpenTurn(sessionEvents(session)) : memory.circuit) !== undefined) {
+    const events = auditOk ? (preloadedEvents ?? sessionEvents(session)) : []
+    if ((auditOk ? circuitInOpenTurn(events) : memory.circuit) !== undefined) {
       return false
     }
     const { consecutiveDenies, windowDenies, windowSize, action } = this.config.circuitBreaker
-    const consecutive = auditOk ? consecutiveDeniesInOpenTurn(sessionEvents(session)) : AutoReviewRuntime.leadingDenials(memory.verdicts)
+    const consecutive = auditOk ? consecutiveDeniesInOpenTurn(events) : AutoReviewRuntime.leadingDenials(memory.verdicts)
     const trip = consecutive >= consecutiveDenies
       ? { kind: 'consecutive' as const, count: consecutive }
       : (() => {
         const window = auditOk
-          ? deniesInRecentVerdicts(sessionEvents(session), windowSize)
+          ? deniesInRecentVerdicts(events, windowSize)
           : memory.verdicts.slice(0, windowSize).filter(verdict => verdict.denial).length
         return window >= windowDenies ? { kind: 'window' as const, count: window } : undefined
       })()
@@ -1814,7 +1908,22 @@ export class AutoReviewRuntime {
     const session = agent.session
     const memory = this.memoryFor(session)
     const t = messages(this.config.language)
-    const arg = invocation.rawInput.trim().split(/\s+/u)[1]
+    const tokens = invocation.rawInput.trim().split(/\s+/u).slice(1)
+    let toolWide = false
+    const positional: string[] = []
+    for (const token of tokens) {
+      if (token.toLowerCase() === '--tool-wide') {
+        toolWide = true
+      } else if (token.startsWith('--')) {
+        return { kind: 'error', text: t.approveInvalid(token) }
+      } else {
+        positional.push(token)
+      }
+    }
+    if (positional.length > 1) {
+      return { kind: 'error', text: t.approveInvalid(positional.join(' ')) }
+    }
+    const arg = positional[0]
     const index = arg === undefined ? 1 : Number.parseInt(arg, 10)
     if (!Number.isSafeInteger(index) || index < 1) {
       return {
@@ -1823,31 +1932,71 @@ export class AutoReviewRuntime {
       }
     }
     let auditOk = this.auditMayAppend()
+    const events = auditOk ? sessionEvents(session) : []
     const denies = auditOk
-      ? lastDeniedVerdicts(sessionEvents(session), index)
+      ? lastDeniedVerdicts(events, index)
       : memory.denies.slice(0, index).map(denial => ({
         reviewId: denial.id as unknown as AutoReviewVerdictId,
         toolName: denial.toolName,
+        ...(denial.argsFingerprint === undefined ? {} : { argsFingerprint: denial.argsFingerprint }),
+        ...(denial.workspace === undefined ? {} : { workspace: denial.workspace }),
       }))
     const target = denies[index - 1]
     if (target === undefined) {
       return { kind: 'error', text: t.approveNone(index, denies.length) }
     }
+    const sessionWorkspace = session.header.cwd ?? ''
+    let argsFingerprint: string | undefined
+    let workspace: string | undefined
+    if (!toolWide) {
+      if (auditOk) {
+        argsFingerprint = this.callFingerprint(events, target.toolName, 'callId' in target ? target.callId : undefined, sessionWorkspace)
+        if (argsFingerprint !== undefined && sessionWorkspace !== '') {
+          workspace = sessionWorkspace
+        }
+      } else if ('argsFingerprint' in target && target.argsFingerprint !== undefined) {
+        argsFingerprint = target.argsFingerprint
+        workspace = 'workspace' in target && target.workspace !== undefined ? target.workspace : (sessionWorkspace === '' ? undefined : sessionWorkspace)
+      }
+    }
     if (auditOk) {
       const result = this.appendAuditRecord(session, 'override', {
         reviewId: target.reviewId,
         toolName: target.toolName,
+        ...(argsFingerprint === undefined ? {} : { argsFingerprint }),
+        ...(workspace === undefined ? {} : { workspace }),
       })
       auditOk = this.probeAuditResult(result)
     }
     if (!auditOk) {
-      memory.overrides.push({ reviewId: String(target.reviewId), toolName: target.toolName, at: Date.now() })
+      memory.overrides.push({
+        reviewId: String(target.reviewId),
+        toolName: target.toolName,
+        at: Date.now(),
+        ...(argsFingerprint === undefined ? {} : { argsFingerprint }),
+        ...(workspace === undefined ? {} : { workspace }),
+      })
       if (memory.overrides.length > MEMORY_OVERRIDES_CAP) memory.overrides.splice(0, memory.overrides.length - MEMORY_OVERRIDES_CAP)
     }
     return {
       kind: 'success',
       text: t.approveResult(target.toolName, String(target.reviewId), Math.round(this.config.overrideTtlMs / 60_000)),
     }
+  }
+
+  /**
+   * The `tools/pre-execute` read-surface firewall: confine reviewer children's
+   * `read`, `glob`, and `grep` calls to the session workspace `cwd` (resolved
+   * through `realpath`) unless `allowExternalRead` is enabled.
+   * @param exec - the pending tool execution.
+   * @param next - the rest of the pre-execute waterfall.
+   * @returns a deny decision when a reviewer read escapes `cwd`, else `next()`.
+   */
+  guardReviewerReadSurface(
+    exec: ToolExecution,
+    next: () => Promise<PreToolDecision>,
+  ): Promise<PreToolDecision> {
+    return guardReviewerReadSurface(this.reviewerSessions, exec, this.config.allowExternalRead, next)
   }
 
   /**
@@ -1937,6 +2086,9 @@ export function apply(ctx: Context, config: Config): void {
   // open) still delegates with `next()` to the same chain.
   ctx.on('approval/request', (request, next) => runtime.answer(request, next), { prepend: true })
   ctx.on('tools/post-execute', (exec, result, next) => runtime.injectDenyReason(exec, result, next))
+  // Confine reviewer children's read-only tools (`read`/`glob`/`grep`) to the
+  // workspace `cwd` via `realpath` unless `allowExternalRead` is enabled.
+  ctx.on('tools/pre-execute', (exec, next) => runtime.guardReviewerReadSurface(exec, next), { prepend: true })
   // Optional preventive supervision. Only a base `allow` is reviewed; the
   // listener wraps the chain and returns every non-allow decision unchanged.
   if (resolved.guardAutoAllowed) {

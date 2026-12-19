@@ -109,6 +109,10 @@ declare module '@deepseek-ai/dsh-session/types' {
     'autoReview/override': {
       reviewId: AutoReviewVerdictId
       toolName: string
+      /** SHA-256 fingerprint of workspace + tool + canonical arguments; omitted for --tool-wide or unresolvable calls. */
+      argsFingerprint?: string
+      /** Workspace cwd bound to this override; omitted for --tool-wide or when unavailable. */
+      workspace?: string
     }
     /**
      * A deterministic hard-disable rejection (`never` policy): a risk rule or
@@ -482,8 +486,15 @@ export function circuitInOpenTurn(events: readonly SessionEvent[]): SessionEvent
 export interface RecentDeny {
   readonly reviewId: AutoReviewVerdictId
   readonly toolName: string
+  readonly callId?: CallId
   readonly reason?: string
   readonly riskLevel?: RiskLevel
+}
+
+/** Optional fine-grained match constraints for an `autoReview/override`. */
+export interface OverrideMatchContext {
+  readonly argsFingerprint?: string
+  readonly workspace?: string
 }
 
 /**
@@ -502,6 +513,7 @@ export function lastDeniedVerdicts(events: readonly SessionEvent[], limit: numbe
     result.push({
       reviewId: data.reviewId,
       toolName: data.toolName,
+      ...data.callId !== undefined ? { callId: data.callId } : {},
       ...data.reason !== undefined ? { reason: data.reason } : {},
       ...data.riskLevel !== undefined ? { riskLevel: data.riskLevel } : {},
     })
@@ -512,25 +524,35 @@ export function lastDeniedVerdicts(events: readonly SessionEvent[], limit: numbe
 /**
  * Whether a human one-shot override is pending for a tool: the latest
  * `autoReview/override` for the tool is still unconsumed (no verdict for the
- * tool after it) and unexpired. An override is consumed by the NEXT
- * same-tool review regardless of its decision — single-use by construction.
+ * tool after it), unexpired, and — when the override is bound to an
+ * `argsFingerprint` and/or `workspace` — matches the current request's
+ * fingerprint and workspace. `--tool-wide` overrides omit those fields.
  * @param events - session events in log order.
  * @param toolName - the tool an approval request is about.
  * @param ttlMs - the override lifetime.
  * @param now - the current epoch milliseconds.
- * @returns the overridden deny verdict's id, or undefined without a pending override.
+ * @param match - optional fingerprint and workspace for fine-grained binding.
+ * @returns the overridden deny verdict's id, or undefined without a matching override.
  */
 export function activeOverride(
   events: readonly SessionEvent[],
   toolName: string,
   ttlMs: number,
   now: number,
+  match?: OverrideMatchContext,
 ): AutoReviewVerdictId | undefined {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index] as SessionEvent
     if (event.type === 'autoReview/verdict' && event.data.toolName === toolName) return undefined
     if (event.type === 'autoReview/override' && event.data.toolName === toolName) {
-      return now - event.time <= ttlMs ? event.data.reviewId : undefined
+      if (now - event.time > ttlMs) return undefined
+      if (event.data.argsFingerprint !== undefined && match?.argsFingerprint !== event.data.argsFingerprint) {
+        return undefined
+      }
+      if (event.data.workspace !== undefined && match?.workspace !== event.data.workspace) {
+        return undefined
+      }
+      return event.data.reviewId
     }
   }
   return undefined

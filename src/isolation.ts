@@ -40,9 +40,12 @@
  * @module dsh-auto-review/isolation
  */
 
+import { realpathSync } from 'node:fs'
+import path from 'node:path'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { ContentBlock, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { PreToolDecision, ToolExecution } from '@deepseek-ai/dsh-tools'
 import { redactReviewerText } from './review.ts'
 
 /**
@@ -372,4 +375,131 @@ export async function guardReviewerContext(
   const kept = children.filterMessages(payload.agent, decision.messages)
   if (kept.length === decision.messages.length) return decision
   return { ...decision, messages: kept }
+}
+
+/** Read-only reviewer tools confined to the session workspace by default. */
+export const REVIEWER_READ_TOOLS: ReadonlySet<string> = new Set(['read', 'glob', 'grep'])
+
+/** Single-path argument keys inspected across `read`, `glob`, and `grep`. */
+const PATH_ARG_KEYS = ['file_path', 'filePath', 'path', 'dir', 'directory', 'cwd', 'root'] as const
+
+/** Path-list argument keys inspected across `read`, `glob`, and `grep`. */
+const PATH_LIST_ARG_KEYS = ['paths', 'files'] as const
+
+/** Glob patterns that escape the workspace root rather than matching within it. */
+const ESCAPING_GLOB_PATTERN = /^(?:[/\\]|\.\.(?:[/\\]|$)|[a-zA-Z]:[/\\])/u
+
+/**
+ * Resolve a path through symlinks via `realpathSync`, walking up to the
+ * deepest existing ancestor when the leaf does not exist yet so symlinked
+ * parent directories cannot bypass workspace confinement.
+ * @param targetPath - absolute or relative filesystem path.
+ * @returns the canonicalized path.
+ */
+export function resolveRealPathWithFallback(targetPath: string): string {
+  const absolute = path.resolve(targetPath)
+  const missing: string[] = []
+  let current = absolute
+  for (;;) {
+    try {
+      const resolved = realpathSync(current)
+      return missing.length === 0 ? resolved : path.join(resolved, ...missing.reverse())
+    } catch {
+      const parent = path.dirname(current)
+      if (parent === current) return absolute
+      missing.push(path.basename(current))
+      current = parent
+    }
+  }
+}
+
+/**
+ * Whether `candidatePath` resolves inside `workspaceCwd` after following
+ * symlinks on both the workspace root and the target path.
+ * @param candidatePath - the path argument passed to a reviewer read tool.
+ * @param workspaceCwd - the delegating session's workspace root.
+ * @returns true iff the canonical target stays within the canonical workspace.
+ */
+export function isPathInsideWorkspace(candidatePath: string, workspaceCwd: string): boolean {
+  const workspaceReal = resolveRealPathWithFallback(workspaceCwd)
+  const targetAbs = path.isAbsolute(candidatePath) ? candidatePath : path.resolve(workspaceCwd, candidatePath)
+  const targetReal = resolveRealPathWithFallback(targetAbs)
+  const relative = path.relative(workspaceReal, targetReal)
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+}
+
+/**
+ * Extract filesystem path arguments from a reviewer `read`/`glob`/`grep` call.
+ * @param toolName - the tool name being executed.
+ * @param args - the tool's parsed arguments object (or raw JSON string).
+ * @returns all non-empty candidate paths referenced by the call.
+ */
+export function extractReadTargetPaths(toolName: string, args: unknown): readonly string[] {
+  let record: Record<string, unknown> | undefined
+  if (typeof args === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(args)
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        record = parsed as Record<string, unknown>
+      }
+    } catch {
+      return []
+    }
+  } else if (args !== null && typeof args === 'object' && !Array.isArray(args)) {
+    record = args as Record<string, unknown>
+  }
+  if (record === undefined) return []
+  const targets: string[] = []
+  for (const key of PATH_ARG_KEYS) {
+    const value = record[key]
+    if (typeof value === 'string' && value.trim() !== '') targets.push(value.trim())
+  }
+  for (const key of PATH_LIST_ARG_KEYS) {
+    const value = record[key]
+    if (!Array.isArray(value)) continue
+    for (const entry of value) {
+      if (typeof entry === 'string' && entry.trim() !== '') targets.push(entry.trim())
+    }
+  }
+  if (toolName === 'glob') {
+    const pattern = record.pattern
+    if (typeof pattern === 'string' && ESCAPING_GLOB_PATTERN.test(pattern.trim())) {
+      targets.push(pattern.trim())
+    }
+  }
+  return targets
+}
+
+/**
+ * The `tools/pre-execute` read-surface lock for reviewer children: confine
+ * `read`, `glob`, and `grep` to the session workspace `cwd` (resolved through
+ * `realpath`) unless `allowExternalRead` is explicitly enabled.
+ * @param children - the mount's reviewer-child registry.
+ * @param exec - the pending tool execution.
+ * @param allowExternalRead - opt-in bypass for reads outside `cwd`.
+ * @param next - the rest of the pre-execute waterfall.
+ * @returns a deny decision when a reviewer read escapes `cwd`, else `next()`.
+ */
+export function guardReviewerReadSurface(
+  children: ReviewerChildren,
+  exec: ToolExecution,
+  allowExternalRead: boolean,
+  next: () => Promise<PreToolDecision>,
+): Promise<PreToolDecision> {
+  if (allowExternalRead) return next()
+  const agent = exec.agent
+  if (agent === undefined || !children.has(agent.id)) return next()
+  if (!REVIEWER_READ_TOOLS.has(exec.name)) return next()
+  const cwd = agent.session.header.cwd
+  if (typeof cwd !== 'string' || cwd.trim() === '') return next()
+  const targets = extractReadTargetPaths(exec.name, exec.arguments)
+  for (const candidate of targets) {
+    if (!isPathInsideWorkspace(candidate, cwd)) {
+      return Promise.resolve<PreToolDecision>({
+        kind: 'deny',
+        reason: `auto-review reviewer read confined to workspace (${cwd}): blocked path ${candidate}`,
+      })
+    }
+  }
+  return next()
 }

@@ -14,7 +14,11 @@ import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { auditEventTypeOf } from './audit.ts'
 
 /** A session-like that only needs to expose the events these readers fold. */
-export type SessionEventsSource = Session | { events?: readonly SessionEvent[] }
+export type SessionEventsSource = Session | {
+  readonly events?: readonly SessionEvent[]
+  readonly snapshotEvents?: () => readonly SessionEvent[]
+  readonly readEvents?: () => Promise<readonly SessionEvent[]> | readonly SessionEvent[]
+}
 
 /**
  * Fold `plugin:dsh-auto-review/*` records back onto the `autoReview/*` names
@@ -38,6 +42,8 @@ function normalizePluginRecords(events: readonly SessionEvent[]): readonly Sessi
 
 /**
  * The current event snapshot of one session, whichever harness line owns it.
+ * Synchronous helper retained for projection/render paths (`livePanelView`) and
+ * synchronous invariants. Async decision paths should prefer {@link sessionEventsAsync}.
  * @param session - the host Session (or a fixture-shaped session in tests).
  * @returns a frozen full log snapshot on alpha.5+, the `.events` array earlier.
  */
@@ -46,4 +52,22 @@ export function sessionEvents(session: SessionEventsSource | null | undefined): 
   const probe = session as { snapshotEvents?: () => readonly SessionEvent[] }
   if (typeof probe.snapshotEvents === 'function') return normalizePluginRecords(probe.snapshotEvents())
   return normalizePluginRecords((session as { events?: readonly SessionEvent[] }).events ?? [])
+}
+
+/**
+ * Async event log reader preferring DSH 0.3.0's `Session.readEvents()` over
+ * the deprecated synchronous `snapshotEvents()` / `.events` fallback.
+ * @param session - the host Session (or a fixture-shaped session in tests).
+ * @returns the normalized session events.
+ */
+export async function sessionEventsAsync(session: SessionEventsSource | null | undefined): Promise<readonly SessionEvent[]> {
+  if (session === null || session === undefined) return []
+  const probe = session as {
+    readEvents?: () => Promise<readonly SessionEvent[]> | readonly SessionEvent[]
+  }
+  if (typeof probe.readEvents === 'function') {
+    const events = await probe.readEvents()
+    return normalizePluginRecords(events)
+  }
+  return sessionEvents(session)
 }
