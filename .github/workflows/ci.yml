@@ -21,11 +21,11 @@ jobs:
         node-version: [24]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 11.7.0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
@@ -35,7 +35,7 @@ jobs:
       # tarball (not the checkout) is what users and dsh profiles consume.
       - run: pnpm pack --pack-destination out
       - run: node scripts/smoke-package.mjs out
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tarball-node${{ matrix.node-version }}
           path: out/*.tgz
