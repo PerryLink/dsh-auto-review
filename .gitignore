@@ -11,3 +11,4 @@ out/
 demo/boot.log
 .eval-reports/
 .tmp/
+_scratch/
