@@ -13,6 +13,7 @@ export interface Messages {
     readonly usage: string;
     readonly description: string;
     readonly statusLine: (enabled: boolean) => string;
+    readonly unattendedLine: (reviewEnabled: boolean) => string;
     readonly reviewerLine: (backend: 'agent' | 'phocinae', model: string | undefined) => string;
     readonly reviewerPathLine: (path: string, degraded: boolean, preset?: string, detail?: string) => string;
     readonly autoPresetLine: string;

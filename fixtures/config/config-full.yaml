@@ -2,9 +2,10 @@
 # Paste under the plugin row's `config:` key; an id-targeted override
 # REPLACES the whole row, so restate every key you need.
 enableByDefault: true
+unattended: false       # opt-in: no approval request delegates to a human (see README); default keeps human fallback
 
 toolsPolicy:
-  default: human        # unlisted tools: delegate to the human answerer (next())
+  default: human        # unlisted tools: delegate to the human answerer (next()); unattended reviews them instead
   overrides:
     bash: ai            # AI reviewer decides
     write: ai

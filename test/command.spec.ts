@@ -47,6 +47,18 @@ describe('/auto-review command', () => {
     expect((result as { text: string }).text).toContain('Auto-review is ON for this session.')
   })
 
+  it('status reports unattended mode and that an off session rejects instead of delegating', async () => {
+    const harness = await mountHarness({ unattended: true })
+    const on = invoke(harness.commands.registered[0], harness, 'status')
+    expect((on as { text: string }).text).toContain('Unattended mode: ON')
+    expect((on as { text: string }).text).toContain('never delegated to a human')
+
+    invoke(harness.commands.registered[0], harness, 'off')
+    const off = invoke(harness.commands.registered[0], harness, 'status')
+    expect((off as { text: string }).text).toContain('Auto-review is OFF for this session.')
+    expect((off as { text: string }).text).toContain('rejected instead of delegated')
+  })
+
   it('switches off: durable state event + model-visible switch notice', async () => {
     const harness = await auditHarness()
     const result = invoke(harness.commands.registered[0], harness, 'off')

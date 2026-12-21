@@ -2,12 +2,13 @@
 
 所有可调项都是 Schemastery `Config` 字段，可在 profile 的 `cordis.patch.yml` 中修改；按 `id` 定向的覆盖会替换整行配置，请重述你需要的每一个键。仓库根目录的 `cordis.patch.yml` 亦提供逐键内联注释。
 
-## 完整配置表（36 个键）
+## 完整配置表（37 个键）
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
 | `enableByDefault` | `true` | 会话默认开启 auto-review；`/auto-review on\|off` 写入的持久覆盖优先于此 |
-| `toolsPolicy.default` | `human` | 未列出工具的默认策略（委派给人类 answerer） |
+| `unattended` | `false` | 显式开启的无人值守审批模式：每个非 `never` 请求都审查，任何路径都不调用 `next()`；见「无人值守审批模式」 |
+| `toolsPolicy.default` | `human` | 未列出工具的默认策略（委派给人类 answerer；`unattended` 时改为审查） |
 | `toolsPolicy.overrides` | `{}` | 按工具策略：`ai` / `human` / `never` |
 | `riskRules` | `[]` | 在工具表之前匹配的 `{pattern, policy, field?}`；`field` 选择 `reason`（默认）、`toolName` 或 `arguments` |
 | `reviewerProvider` | `fork` | 审查器子代理 provider。使用 preset 且未显式设置时自动改用支持 `agentPreset` 的 `spawn`；显式设为 `fork` 时仅走旧 `start` 接缝或无工具审查 |
@@ -24,24 +25,36 @@
 | `phocinae.allowRemoteEndpoint` | `false` | 允许非 loopback 端点（状态含被审命令文本，属于显式数据出境开关） |
 | `reviewerTimeoutMs` | `60000` | 裁决截止时间；超时后应用 `fallbackPolicy` |
 | `reviewerTools` | `[read, glob, grep]` | 历史 `start` 接缝工具白名单（须非空）；activation 路径由 Agent Preset 限定，改工具面请显式配置 `reviewerPreset` |
-| `fallbackPolicy` | `rejected` | 审查器失败时的策略：`rejected`（失败关闭）/ `delegate` / `allow-once` |
+| `fallbackPolicy` | `rejected` | 审查器失败时的策略：`rejected`（失败关闭）/ `delegate` / `allow-once`；`unattended` 会把 `delegate` 强制改为 `rejected` |
 | `guardAutoAllowed` | `false` | 预执行监督开关：对宿主本会放行的调用做「只否决」复核（`ai` 走审查、`never` 确定性拒绝、`human` 不动），绝不放宽 `ask`/`deny` |
 | `guardFallbackPolicy` | `deny` | 监督审查失败/预算耗尽/熔断时的回退：`deny`（失败关闭）/ `allow`（保留宿主放行），与 `fallbackPolicy` 独立 |
-| `denyPolicy` | `reject` | 审查器 `deny` 裁决的处理：`reject`（最终拒绝，默认）/ `ask`（交回人类链，保留审计但不注入拒绝理由） |
-| `maxReviewsPerTurn` | `10` | 每个开放轮次真实 AI 裁决的预算；超出后委派给人类 |
+| `denyPolicy` | `reject` | 审查器 `deny` 裁决的处理：`reject`（最终拒绝，默认）/ `ask`（交回人类链，保留审计但不注入拒绝理由）；`unattended` 将 `ask` 当作 `reject` |
+| `maxReviewsPerTurn` | `10` | 每个开放轮次真实 AI 裁决的预算；超出后委派给人类，除非开启 `unattended` |
 | `maxFailuresPerTurn` | `10` | 每个开放轮次审查器失败的预算（默认等于 `maxReviewsPerTurn`） |
 | `reasonMaxChars` | `2000` | 审查理由与脱敏参数预览的字符上限 |
 | `reviewerGuidance` | *(无)* | 追加到审查器提示词的可选指导说明 |
 | `reviewerPolicyText` | *(无)* | 注入审查器提示词的 Markdown 裁决策略（Codex 风格） |
 | `denyGuidance` | *(反规避文本)* | 追加到每条注入拒绝理由之后的防绕过指导 |
 | `contextBudget` | `{turns: 2, maxChars: 4000}` | 审查器提示词的紧凑记录预算（当前回合加上一回合，含脱敏后的工具结果文本）；`turns: 0` 会禁用该段并触发警告 |
-| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | 超过 `maxAutoAllow` 的 `allow` 裁决委派或拒绝；默认把 `high` 风险放行交给人类链 |
-| `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | 拒绝熔断器配置 |
+| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | 超过 `maxAutoAllow` 的 `allow` 裁决委派或拒绝；默认把 `high` 风险放行交给人类链，开启 `unattended` 后 `delegate` 按拒绝处理 |
+| `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | 拒绝熔断器配置；`unattended` 会把配置的 `delegate` 以实际 `reject` 记录并执行 |
 | `overrideTtlMs` | `300000` | `/auto-review approve` 一次性覆盖的有效时长 |
 | `verdictCacheTtlMs` | `60000` | 同 `工作区 + 工具 + 参数` 指纹复用近期裁决的时长（`0` 关闭；仅在 `contextBudget.turns: 0` 时生效） |
 | `verdictCacheMaxEntries` | `256` | 缓存指纹上限，超出后淘汰最旧条目 |
 | `language` | `en` | `/auto-review` 命令输出界面语言（`en` \| `zh`） |
 | `allowUnmarkedAudit` | `false` | 仅适用于缺少 `appendPluginRecord` 的历史宿主（强制写入未标记审计事件可能导致会话在其他环境无法恢复，默认探测并降级为内存镜像） |
+
+## 无人值守审批模式（`unattended: true`）
+
+`unattended` 是静态、默认关闭的配置字段，不会出现在 Settings 页面。开启后，到达本 answerer 的每个审批请求都在本地结算，不再进入下游人类链：
+
+- `toolsPolicy.default`、按工具覆盖或风险规则解析为 `human` 的请求交给 AI 审查；确定性 `never` 仍然拒绝。
+- 审查器失败与每轮预算耗尽走 `fallbackPolicy`：`delegate` 变成 `rejected`，`allow-once` 仍是一个显式的失败放行选择。
+- `denyPolicy: 'ask'` 与 `riskPolicy.onHighRisk: 'delegate'` 变成最终拒绝。`circuitBreaker.action: 'delegate'` 会以实际生效的 `reject` 记录并执行。
+- 官方 Auto 升级来的请求不再二次审查，直接拒绝；审查器子代理自己的审批请求也直接拒绝，避免递归。若本会话关闭了 auto-review（包括 `enableByDefault: false`），需要裁决的审批请求会被拒绝，而不是审查或委派。
+- `ask_user_question` 属于独立的 `user-questions/request` 流程，不受影响，仍可询问人类。`guardAutoAllowed` 预执行监督也不变。
+
+这不是全局沙箱，也不能改变监听器顺序。它只约束送达本 answerer 的请求；后注册且带 `prepend` 的 `approval/request` 监听器仍可包在更外层并先询问人类。请用 `dsh --profile <name> --dump-config` 核对加载顺序。`/auto-review status` 会在该模式开启时明确报告。
 
 ## 本地决策模型审查器（Phocinae，可选）
 
@@ -90,7 +103,7 @@ config:
 
 - **静态配置**来自 profile 的 `cordis.patch.yml`；旧版 `~/.dsh/settings.yaml` 中的 `auto-review:` 块不会生效也不会报错。
 - **实时配置**：`enableByDefault`、`reviewerBackend`、`reviewerModel`、`reviewerModelProvider`、`reviewerPreset` 这五个 volatile 字段可在 Web GUI 的 Plugins 行设置页实时编辑，经宿主 Settings 服务写入 profile 覆盖并在下一次审查生效。
-- **整行覆盖提醒**：按 `id: dsh-auto-review` 定向的 override 会替换整行 `config`，省略 `toolsPolicy` 会让 `bash`/`write` 回落到默认值 `human` 导致审查器不再运行：
+- **整行覆盖提醒**：按 `id: dsh-auto-review` 定向的 override 会替换整行 `config`，除非开启 `unattended: true`，省略 `toolsPolicy` 会让 `bash`/`write` 回落到默认值 `human` 导致审查器不再运行：
 
 ```yaml
 - id: dsh-auto-review

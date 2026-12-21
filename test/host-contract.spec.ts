@@ -78,7 +78,7 @@ class VerdictAdapter extends LlmAdapter {
   }
 }
 
-async function mountRealHost(): Promise<{
+async function mountRealHost(options: { unattended?: boolean } = {}): Promise<{
   ctx: Context
   parent: Agent
   adapter: VerdictAdapter
@@ -117,7 +117,9 @@ async function mountRealHost(): Promise<{
   })
   await ctx.plugin(plugin as unknown as import('@deepseek-ai/cordis').Plugin, {
     allowUnmarkedAudit: true,
-    toolsPolicy: { overrides: { bash: 'ai' } },
+    ...options.unattended === true
+      ? { unattended: true }
+      : { toolsPolicy: { overrides: { bash: 'ai' } } },
   })
   return { ctx, parent, adapter, callId }
 }
@@ -163,5 +165,38 @@ describe('real-host reviewer contract (DSH 0.3.0-rc.4)', () => {
       && JSON.stringify(event.data).includes('"kind":"agent-message"')
       && JSON.stringify(event.data).includes('"form":"relay"'))).toBe(true)
     expect(stored.events.some(event => event.type === 'tool/call' && event.data.name === 'structured_output')).toBe(true)
+  }, 30_000)
+
+  it('reviews a default-human tool in unattended mode without invoking the human answerer', async () => {
+    const { ctx, parent, adapter } = await mountRealHost({ unattended: true })
+    let humanCalls = 0
+    ctx.on('approval/request', () => {
+      humanCalls += 1
+      return Promise.resolve('rejected' as const)
+    })
+    const callId = brandString<ToolCallId>('call-host-unattended')
+    parent.session.append('tool/call', {
+      turn: 1,
+      step: 2,
+      callId,
+      name: 'plugin_manager',
+      arguments: JSON.stringify({ action: 'list_plugins', limit: 100 }),
+    })
+    const outcome = await ctx.approval.request({
+      agent: parent,
+      toolName: 'plugin_manager',
+      callId,
+      reason: 'escalate sandbox to danger-full-access',
+    })
+    expect(outcome).toBe('allowed-once')
+    expect(humanCalls).toBe(0)
+    expect(adapter.requests).toHaveLength(1)
+    const verdict = parent.session.snapshotEvents()
+      .find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
+    expect(verdict?.data).toMatchObject({
+      decision: 'allow',
+      outcome: 'allowed-once',
+      reviewerPath: 'activation',
+    })
   }, 30_000)
 })

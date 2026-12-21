@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Opt-in unattended approval mode (`unattended`, default `false`; #97).** When enabled, every non-`never` approval request that reaches the answerer is settled without the downstream human chain: `human` defaults/overrides/risk rules go to the AI reviewer, reviewer-failure and per-turn budget exhaustion settle through `fallbackPolicy` with `delegate` coerced to `rejected` (explicit `allow-once` remains), `denyPolicy: 'ask'` and `riskPolicy.onHighRisk: 'delegate'` become final denials, and a configured circuit `delegate` is recorded/enforced as `reject`. Official-Auto escalations, reviewer-child asks, and sessions with auto-review off reject without review; deterministic `never` and the separate `ask_user_question` / `user-questions/request` flow are unchanged. A fail-closed sentinel replaces `next` in the answerer, and `/auto-review status` reports the mode. The guarantee covers requests delivered to this answerer only; a later `prepend` listener can still wrap outside it. All five READMEs, `docs/configuration.md`, AGENTS, and the full config fixture document the mode; no default behavior changes when it is off.
+
 ## [0.16.6] - 2026-12-21
 
 ### Docs
