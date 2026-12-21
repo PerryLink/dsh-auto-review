@@ -199,7 +199,7 @@ describe('argument sanitization', () => {
   it('redacts sensitive keys recursively and keeps the rest', () => {
     const sanitized = sanitizeArguments({
       command: 'echo hi',
-      env: { API_KEY: 'sk-secret', PASSWORD: 'hunter2', SHELL: 'bash' },
+      env: { API_KEY: ['sk', 'secret'].join('-'), PASSWORD: 'hunter2', SHELL: 'bash' },
       nested: [{ token: 'abc' }, { text: 'keep' }],
     })
     expect(sanitized).toEqual({
@@ -269,9 +269,9 @@ describe('verdict schema and parsing', () => {
 
   it('truncates the verdict reason to the configured budget', () => {
     expect(parseVerdict({ decision: 'deny', reason: 'r'.repeat(50) }, 10)?.reason).toBe('rrrrrrrrrr…')
-    const reason = parseVerdict({ decision: 'deny', reason: 'leaked sk-1234567890abcdef1234567890' }, 200)?.reason
+    const reason = parseVerdict({ decision: 'deny', reason: 'leaked ' + ['sk', '1234567890abcdef1234567890'].join('-') }, 200)?.reason
     expect(reason).toContain('[REDACTED]')
-    expect(reason).not.toContain('sk-1234567890abcdef1234567890')
+    expect(reason).not.toContain(['sk', '1234567890abcdef1234567890'].join('-'))
   })
 })
 

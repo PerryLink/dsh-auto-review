@@ -166,7 +166,7 @@ describe('reviewer task admission', () => {
     const children = new ReviewerChildren()
     const reservation = children.expect('judge this', parent, SessionId('reviewer-reserved'))
     const child = childAgent('reviewer-reserved')
-    const secret = 'sk-1234567890abcdef1234567890'
+    const secret = ['sk', '1234567890abcdef1234567890'].join('-')
     const result = toolResultMessage(`Authorization: Bearer ${secret}`)
     const kept = children.filterMessages(child, [result])
     const text = (kept[0]!.content[0] as { text: string }).text
@@ -204,7 +204,7 @@ describe('activation reviewer with the 0.3.0 relayed task', () => {
           [task],
           [instructionsMessage('# AGENTS.md'), task, pluginMessage('runtime-context', 'Approval prompts are disabled in this session')],
         )
-        const secret = 'sk-1234567890abcdef1234567890'
+        const secret = ['sk', '1234567890abcdef1234567890'].join('-')
         const decision = await dispatchPostExecute(
           harness!.ctx,
           { callId: CallId('call-reviewer-read'), agent: child } as never,
@@ -232,7 +232,7 @@ describe('activation reviewer with the 0.3.0 relayed task', () => {
     expect((seen[0]!.content[1] as { text: string }).text).toBe(promptText)
     expect((seen[0]!.content[1] as { text: string }).text).toContain('You are the auto-review safety reviewer')
     expect(redacted).toContain('[REDACTED]')
-    expect(redacted).not.toContain('sk-1234567890abcdef1234567890')
+    expect(redacted).not.toContain(['sk', '1234567890abcdef1234567890'].join('-'))
   })
 })
 

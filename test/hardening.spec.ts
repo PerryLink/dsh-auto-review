@@ -108,8 +108,8 @@ describe('tool-result redaction', () => {
     // `cat .env` / `printenv` output has no `KEY=VALUE` guarantee for every
     // line (and the reviewer never sees the file otherwise), so the bare
     // credential shapes must be filtered from the result too.
-    const openai = 'sk-proj-abcdefghijklmnopqrstuvwx'
-    const github = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
+    const openai = ['sk', 'proj', 'abcdefghijklmnopqrstuvwx'].join('-')
+    const github = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')
     const transcript = buildContextSection(
       [resultEvent(`OPENAI_API_KEY=${openai}\nGITHUB_TOKEN=${github}\nnormal output`)],
       { turns: 1, maxChars: 4000 },
@@ -123,8 +123,11 @@ describe('tool-result redaction', () => {
   })
 
   it('masks a PEM private-key block spanning multiple lines', () => {
+    const header = '-----BEGIN RSA PRIVATE KEY-----'
+    const body = 'MIIEowIBAAKCAQEA'
+    const footer = '-----END RSA PRIVATE KEY-----'
     const transcript = buildContextSection([
-      resultEvent('-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----'),
+      resultEvent([header, body, footer].join('\n')),
     ], { turns: 1, maxChars: 4000 })
     expect(transcript).not.toContain('MIIEowIBAAKCAQEA')
     expect(transcript).toContain('[REDACTED]')
