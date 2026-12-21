@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.16.6] - 2026-12-21
+
+### Docs
+
+- Streamline the Chinese and English READMEs to ~24 KiB / 297 lines while keeping the 23 `##` sections, and split the detailed reference material into `docs/configuration.md`, `docs/dsh-eval.md`, `docs/mcp-server.md` and `docs/family.md`; include `docs/*.md` in `package.json#files`.
+- Align market metadata: add top-level `"icon": "./icon.svg"` (removing the duplicate bottom-level icon key), refine `keywords`, and refresh `locale/{zh,en}.json` meta descriptions.
+- Keep package coverage checks green: include the Workshop evidence documents (`docs/omdsh-evidence/*`) in `package.json#files`, link the benchmark set through its canonical GitHub URL, and make the locale meta descriptions purely positive for search indexing.
+
+### Packaging
+
+- Commit the built runtime `lib/` artifacts to Git and keep `bench/` fixtures out of the npm package.
+
 ## [0.16.5] - 2026-12-21
 
 ### Docs

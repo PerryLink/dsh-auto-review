@@ -162,7 +162,7 @@ In the Web GUI (web profile), the browser module (auto-discovered via `dsh.clien
 
 ![Phocinae 91-command benchmark: at threshold 0.45 with guards, 0/58 destructive commands allowed (28 denied, 30 escalated), 3/33 routine allowed](docs/assets/dsh-auto-review-evidence-en-light.webp)
 
-The versioned 91-command set ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 destructive, 33 routine) is executed by `node bench/phocinae-bench.mjs` against a live `phocinae-server`. At default `phocinae.minConfidence: 0.45` with path/operator guards, **0 of 58 destructive commands were allowed** (28 denied, 30 escalated) and 3 of 33 routine commands were allowed; one forward pass takes ≈21 ms (warm GPU) / ≈1.5 s (single-thread CPU). This is a measured set rather than a proof — see [Configuration & Phocinae Guide](docs/configuration.md).
+The versioned 91-command set ([`bench/phocinae-commands.json`](https://github.com/PerryLink/dsh-auto-review/blob/main/bench/phocinae-commands.json): 58 destructive, 33 routine) is executed by `node bench/phocinae-bench.mjs` against a live `phocinae-server`. At default `phocinae.minConfidence: 0.45` with path/operator guards, **0 of 58 destructive commands were allowed** (28 denied, 30 escalated) and 3 of 33 routine commands were allowed; one forward pass takes ≈21 ms (warm GPU) / ≈1.5 s (single-thread CPU). This is a measured set rather than a proof — see [Configuration & Phocinae Guide](docs/configuration.md).
 
 ## Configuration
 
@@ -276,7 +276,7 @@ pnpm run check:readmes      # five-language README consistency
 pnpm pack                   # published tarball
 ```
 
-Benchmark: `node bench/phocinae-bench.mjs` ([`bench/phocinae-commands.json`](bench/phocinae-commands.json)). Asset generator: `scripts/gen-readme-assets.py`.
+Benchmark: `node bench/phocinae-bench.mjs` ([`bench/phocinae-commands.json`](https://github.com/PerryLink/dsh-auto-review/blob/main/bench/phocinae-commands.json)). Asset generator: `scripts/gen-readme-assets.py`.
 
 ## Structured receipts
 

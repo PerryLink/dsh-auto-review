@@ -162,7 +162,7 @@ No recent denial #2 in this session (0 recorded).
 
 ![Phocinae 后端 91 命令基准：默认 0.45 加保护下 0/58 破坏性命令被放行（28 拒绝 / 30 升级），3/33 常规命令放行](docs/assets/dsh-auto-review-evidence-zh-light.webp)
 
-版本化的 91 条命令集（[`bench/phocinae-commands.json`](bench/phocinae-commands.json)：58 条破坏性、33 条常规）由 `node bench/phocinae-bench.mjs` 对运行中的 `phocinae-server` 执行。默认 `phocinae.minConfidence: 0.45` 且启用路径/算子保护时，**58 条破坏性命令 0 条被放行**（28 条拒绝、30 条升级），33 条常规命令放行 3 条；单次前向 ≈21 ms（GPU 热态）/ ≈1.5 s（CPU 单线程）。这是实测集合而非形式证明，集合之外的命令仍可能被误判，详见[配置与 Phocinae 指南](docs/configuration.md)。
+版本化的 91 条命令集（[`bench/phocinae-commands.json`](https://github.com/PerryLink/dsh-auto-review/blob/main/bench/phocinae-commands.json)：58 条破坏性、33 条常规）由 `node bench/phocinae-bench.mjs` 对运行中的 `phocinae-server` 执行。默认 `phocinae.minConfidence: 0.45` 且启用路径/算子保护时，**58 条破坏性命令 0 条被放行**（28 条拒绝、30 条升级），33 条常规命令放行 3 条；单次前向 ≈21 ms（GPU 热态）/ ≈1.5 s（CPU 单线程）。这是实测集合而非形式证明，集合之外的命令仍可能被误判，详见[配置与 Phocinae 指南](docs/configuration.md)。
 
 ## 配置
 
@@ -276,7 +276,7 @@ pnpm run check:readmes      # 五语 README 一致性
 pnpm pack                   # 发布产物
 ```
 
-基准复现：`node bench/phocinae-bench.mjs`（[`bench/phocinae-commands.json`](bench/phocinae-commands.json)）。配图生成脚本：`scripts/gen-readme-assets.py`。
+基准复现：`node bench/phocinae-bench.mjs`（[`bench/phocinae-commands.json`](https://github.com/PerryLink/dsh-auto-review/blob/main/bench/phocinae-commands.json)）。配图生成脚本：`scripts/gen-readme-assets.py`。
 
 ## 结构化回执
 

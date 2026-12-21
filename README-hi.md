@@ -332,7 +332,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 
 ![Phocinae बैकएंड का 91-कमांड बेंचमार्क: 0.45 सीमा और guard सहित 0/58 विनाशकारी अनुमत, 3/33 नियमित अनुमत](docs/assets/dsh-auto-review-evidence-en-light.webp)
 
-संस्करणित 91-कमांड सेट ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 विनाशकारी, 33 नियमित) `node bench/phocinae-bench.mjs` द्वारा जीवित phocinae-server के विरुद्ध चलाया जाता है। डिफ़ॉल्ट `phocinae.minConfidence: 0.45` पर path/operator guards सहित, **58 में से 0 विनाशकारी कमांड अनुमत हुए** — 28 अस्वीकृत और 30 एस्केलेटेड — जबकि 33 में से 3 नियमित कमांड अनुमत हुए; एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) लेता है। यह एक मापा सेट है, प्रमाण नहीं: इसके बाहर के कमांड अभी भी गलत वर्गीकृत हो सकते हैं — guards और पूरी चेतावनियों के लिए "कॉन्फ़िगरेशन" में Phocinae उपखंड देखें।
+संस्करणित 91-कमांड सेट ([`bench/phocinae-commands.json`](https://github.com/PerryLink/dsh-auto-review/blob/main/bench/phocinae-commands.json): 58 विनाशकारी, 33 नियमित) `node bench/phocinae-bench.mjs` द्वारा जीवित phocinae-server के विरुद्ध चलाया जाता है। डिफ़ॉल्ट `phocinae.minConfidence: 0.45` पर path/operator guards सहित, **58 में से 0 विनाशकारी कमांड अनुमत हुए** — 28 अस्वीकृत और 30 एस्केलेटेड — जबकि 33 में से 3 नियमित कमांड अनुमत हुए; एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) लेता है। यह एक मापा सेट है, प्रमाण नहीं: इसके बाहर के कमांड अभी भी गलत वर्गीकृत हो सकते हैं — guards और पूरी चेतावनियों के लिए "कॉन्फ़िगरेशन" में Phocinae उपखंड देखें।
 
 ## कॉन्फ़िगरेशन
 
@@ -574,7 +574,7 @@ pnpm pack                   # the published tarball
 
 रेपो लेआउट: `src/index.ts` (प्लगइन अनुबंध) · `src/config.ts` (Schemastery schema + resolution) · `src/runtime.ts` (answerer, कमांड, अस्वीकृति-कारण इंजेक्शन) · `src/review.ts` (समीक्षक orchestration, prompt, sanitization) · `src/phocinae.ts` (वैकल्पिक स्थानीय निर्णय-मॉडल समीक्षक) · `src/events.ts` (सत्र-इवेंट शब्दावली + folds) · `src/audit.ts` (host `ignorable`-मार्कर क्षमता पहचान) · `src/projection.ts` + `src/projection-types.ts` (`autoReview` सत्र प्रोजेक्शन) · `src/invariant.ts` (invariant companion) · `src/eval/` (dsh-eval इंजन) · `eval/` (भेजी गई मूल्यांकन रचना) · `bin/dsh-eval.mjs` (CLI launcher) · `src/client/` (ब्राउज़र आधा) · `test/` · `fixtures/`.
 
-बेंचमार्क: `node bench/phocinae-bench.mjs` (संस्करणित सेट [`bench/phocinae-commands.json`](bench/phocinae-commands.json)), परिणाम "मापे गए आँकड़े" में। README की छवियाँ [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) (Python + Pillow) से प्रोग्रामेटिक रूप में बनती हैं और सुरक्षित रूप से दोबारा चलाई जा सकती हैं।
+बेंचमार्क: `node bench/phocinae-bench.mjs` (संस्करणित सेट [`bench/phocinae-commands.json`](https://github.com/PerryLink/dsh-auto-review/blob/main/bench/phocinae-commands.json)), परिणाम "मापे गए आँकड़े" में। README की छवियाँ [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) (Python + Pillow) से प्रोग्रामेटिक रूप में बनती हैं और सुरक्षित रूप से दोबारा चलाई जा सकती हैं।
 
 Topics: `deepseek-harness`, `dsh`, `dsh-plugin`, `cordis`, `approval`, `auto-review`, `second-model`, `ai-safety`, `sandbox`, `subagent`
 

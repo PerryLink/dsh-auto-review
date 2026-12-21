@@ -1,6 +1,6 @@
 {
   "name": "dsh-auto-review",
-  "version": "0.16.5",
+  "version": "0.16.6",
   "packageManager": "pnpm@11.7.0",
   "description": "Second-model AI auto-review for DeepSeek Harness approvals: a read-only reviewer subagent or local Phocinae-Largha-150M-v1 decision model returns allow/deny verdicts with fail-closed fallback and session-log audit.",
   "private": false,
@@ -71,6 +71,7 @@
     "PRIVACY.md",
     "docs/*.md",
     "docs/assets/*",
+    "docs/omdsh-evidence/*",
     "icon.svg",
     "icon.png",
     "locale/*.json"
