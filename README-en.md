@@ -1,50 +1,36 @@
-<div align="center">
-
-<a href="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png"><img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png" width="100%" alt="dsh-auto-review real screenshot: the review panel opened from the session-header AI Review action in the DSH Web GUI — state ON, this-turn verdicts/failures/cache hits, all-time stats and the empty recent-verdicts state; a completed real turn above and the /auto-review status command output below"></a>
-
-*Real capture (2026-12-13, DSH Web GUI at 1440×900): the session-header AI Review panel rendered by the real dsh-auto-review; the previous dual-theme illustrative hero is retained at `docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp`.*
-
 # dsh-auto-review
 
-Current version `0.16.4`.
+[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
 
 **Let a second model decide on the approval chain — humans approve nothing, and nothing unsafe slips through.**
 
-Second-model AI approval for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent reads the evidence and returns a verdict with a reason, fail-closed by default. On DSH 0.2.1+ the plugin registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and say so in `/auto-review status` (`degraded: true`).
+Second-model AI approval for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent (or the local Phocinae decision model) reads the evidence and returns a verdict with a reason, fail-closed by default. On DSH 0.2.1+ the plugin registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and say so in `/auto-review status` (`degraded: true`).
 
-Checked against DeepSeek Harness `dsh-v0.3.0-rc.4` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-18); a live-provider reviewer call is not exercised.
+<!-- automd:compat -->
+> Compatibility: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · License `Apache-2.0` · Aligned with `dsh-v0.3.0-rc.4` (2026-12-18; live-provider reviewer call not exercised)
+<!-- /automd:compat -->
 
-[Install](#three-step-setup) · [Configuration](#configuration) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
-
-[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibility)
-[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#compatibility)
-
-[![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/PerryLink/dsh-auto-review/badge)](https://securityscorecards.dev/viewer/?uri=github.com/PerryLink/dsh-auto-review)
-[![DSH Market](https://img.shields.io/badge/DSH_Market-listed-4B67B4?style=flat-square&labelColor=2B3245)](https://dsh.market/)
-[![Gitee](https://img.shields.io/badge/Gitee-mirror-C71D23?style=flat-square&labelColor=2B3245&logo=gitee)](https://gitee.com/perrylink/dsh-auto-review)
+[English](README-en.md) · [简体中文](README.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
 ```sh
 dsh plugin --profile <name> add dsh-auto-review
 ```
 
-</div>
+![dsh-auto-review real screenshot: the AI Review panel in the DSH Web GUI session header, with state, budgets, stats and recent verdicts](docs/assets/dsh-auto-review-hero-real.png)
 
-<sub>Community plugin, not affiliated with DeepSeek. Canonical repository: <https://github.com/PerryLink/dsh-auto-review> (Gitee is a mirror).</sub>
+*Real capture (2026-12-13, DSH Web GUI at 1440×900): the session-header AI Review panel rendered by the real `dsh-auto-review`.*
+
+*Community plugin, not affiliated with DeepSeek. Canonical repository: <https://github.com/PerryLink/dsh-auto-review> (Gitee is a mirror).*
 
 ## What it is
 
 When an action crosses the sandbox boundary, `dsh-auto-review` hands the approval decision to a second model: a read-only reviewer subagent reads the real workspace (through its `read`/`glob`/`grep` allow-list), the already-streamed tool-call arguments (sensitive values redacted), the request reason, and your risk rules — then returns a structured verdict `{ decision, reason, riskLevel }`. Humans approve nothing while nothing unsafe slips through. A deny verdict feeds its reason back to the calling model, so the agent learns why instead of retrying blindly, and every decision reconstructs from the session log. On 0.2.1+ the reviewer child is composed from a read-only Agent Preset the plugin registers itself; when the host provides neither the preset registry nor a preset-capable provider, the review explicitly degrades to one tool-less model call (see the install section).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review claim funnel: a boundary-crossing request passes the claim gate, evidence assembly, read-only reviewer room and verdict contract, then one of three outcome doors (allow / deny / fallback); non-ai, spent budgets and delegate exit through next() to the human answerer, never and reviewer failures close deterministically on the right, and the log-only audit chain runs underneath">
-</picture>
+![dsh-auto-review claim funnel: claim gates, read-only reviewer, verdict contract, allow/deny/fallback, next() delegation and log-only audit](docs/assets/dsh-auto-review-flow-v5-light.svg)
 
 *Structure: a claim funnel — four gates narrow every boundary-crossing request, only ai policy reaches the read-only reviewer (agent subagent or local Phocinae), and the verdict settles into one of three doors (allow / deny / fallback); next() delegation and deterministic close run on the right, the log-only audit chain closes the bottom.*
 
@@ -112,12 +98,9 @@ When an action crosses the sandbox boundary, `dsh-auto-review` hands the approva
 
 **3–5 minute reproducible demo**: [`docs/DEMO.md`](https://github.com/PerryLink/dsh-auto-review/blob/main/docs/DEMO.md) — install/verify, a scripted real-host review of a `bash` escalation, the expected verdict and the event/log evidence it asserts, and the limits of what the demo does not prove.
 
-<details>
-<summary>Install from the DSH Desktop market</summary>
+### Install from the DSH Desktop market
 
 Every PerryLink plugin is listed in the built-in DSH Desktop market: **Market → Sources → Add source → paste** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ select**. Installation still requires the market's npm identity check and your confirmation.
-
-</details>
 
 ## Core capabilities
 
@@ -139,10 +122,6 @@ Every decision reconstructs from the session log: `approval/asked` → `autoRevi
 Pattern-based auto-approvers decide before dispatch, with no evidence. `dsh-auto-review` gives the decision to a **reviewer subagent** that reads the actual workspace (through its read-only tool face), the already-streamed tool-call arguments (sensitive values redacted), the request reason, and your risk rules — then returns a structured verdict. A deny verdict feeds its **reason back to the calling model**, so the agent learns why instead of retrying blindly.
 
 ### Examples
-
-![dsh-auto-review: illustrative terminal-output render](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
-
-*Illustrative mockup: animated frames rendered from the real command output in this repository (not a screenshot).*
 
 These are the plugin's real entry points; install once, then call one.
 
@@ -361,10 +340,7 @@ The server is read-only and deterministic: no network, no model, no writes.
 
 ## Measured data
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend 91-command benchmark: at the default 0.45 with guards, 0/58 destructive commands allowed (28 denied / 30 escalated), 3/33 routine commands allowed">
-</picture>
+![Phocinae 91-command benchmark: at threshold 0.45 with guards, 0/58 destructive commands allowed (28 denied, 30 escalated), 3/33 routine allowed](docs/assets/dsh-auto-review-evidence-en-light.webp)
 
 The versioned 91-command set ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 destructive, 33 routine) is run by `node bench/phocinae-bench.mjs` against a live phocinae-server. At the default `phocinae.minConfidence: 0.45` with the path/operator guards, **0 of 58 destructive commands were allowed** — 28 denied and 30 escalated — while 3 of 33 routine commands were allowed; one forward pass takes ≈21 ms (warm GPU) / ≈1.5 s (single-thread CPU). This is a measured set, not a proof: commands outside it can still be misclassified — see the Phocinae subsection under "Configuration" for the guards and the full caveats.
 
@@ -387,8 +363,7 @@ Most-used keys:
 | `guardFallbackPolicy` | `deny` | Supervision fallback when the reviewer fails, the budget is exhausted, or the circuit is open: `deny` (fail closed) / `allow` (leave the host's allow in place). Separate from `fallbackPolicy` |
 | `reviewerTimeoutMs` | `60000` | Verdict deadline; on expiry the fallback policy applies |
 
-<details>
-<summary>Full configuration table (36 keys)</summary>
+### Full configuration table (36 keys)
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -428,8 +403,6 @@ Most-used keys:
 | `verdictCacheMaxEntries` | `256` | Maximum cached fingerprints before oldest-eviction |
 | `language` | `en` | UI language of the `/auto-review` command output (`en` \| `zh`) |
 | `allowUnmarkedAudit` | `false` | Force session-log audit on hosts that drop the `ignorable` marker or fail-closed on unknown event types (host `0.1.2-rc.1`+) (dangerous: unmarked events make sessions unresumable elsewhere); default is detect-and-degrade (adapted 2026-09-02, re-verified against `0.1.5-rc.2` on 2026-09-11): the session envelope keeps its ignorable field for stored-log read compatibility only - Session.append still cannot stamp it, so audit-gate behavior is unchanged. On hosts exposing `appendPluginRecord` (0.2.2-rc.4+) records are written through that writer instead and this flag is unnecessary there — but that export was dropped again on the 0.2.3-alpha line, where the flag remains the only way to force writes. |
-
-</details>
 
 ### Local decision-model reviewer (Phocinae, optional)
 
@@ -492,47 +465,29 @@ Put the configuration in your profile's `cordis.patch.yml`. An **id-targeted ove
 
 ## FAQ
 
-<details>
-<summary>Where does the config go? Why does an <code>auto-review:</code> block in <code>~/.dsh/settings.yaml</code> do nothing?</summary>
+### Where does the config go? Why does an `auto-review:` block in `~/.dsh/settings.yaml` do nothing?
 
 The static config still comes from the profile's cordis patch layer (`cordis.patch.yml`); an `auto-review:` block in the old `~/.dsh/settings.yaml` has no effect and no warning. The five volatile fields are editable live on the Plugins row settings page (the host Settings service writes profile overrides); all other fields belong in the row/patch. Mind that an id-targeted override replaces the whole row: dropping `toolsPolicy` returns `bash`/`write` to the default `human` and the reviewer stops running — restate every key you need.
 
-</details>
-
-<details>
-<summary>What happens when the reviewer crashes, times out, or returns garbage? Silent grants?</summary>
+### What happens when the reviewer crashes, times out, or returns garbage? Silent grants?
 
 Never a silent grant. Every abnormal path (provider missing, capability gaps, start rejection, timeout, non-`completed` stop reason, missing/malformed verdict, audit-correlation failure) resolves through `fallbackPolicy`, default `rejected` — fail closed, with an auditable reason fed back to the model. Requests beyond the per-turn budgets (`maxReviewsPerTurn` / `maxFailuresPerTurn`) delegate to the human chain; `allow-once` exists only for unattended deployments whose admin accepts that risk.
 
-</details>
-
-<details>
-<summary>Does a stock install start the read-only reviewer subagent?</summary>
+### Does a stock install start the read-only reviewer subagent?
 
 Yes on a 0.2.1+ host that provides the `agentPresets` service and a preset-capable provider (`spawn`). At mount the plugin registers its bundled read-only Agent Preset `auto-review-reader` and runs the activation child under it; no `reviewerPreset` is needed. When either prerequisite is missing the plugin does not pretend a child ran: it logs a warning, `/auto-review status` shows `Reviewer path: inline; degraded: true`, and the review falls back to one tool-less model call (still fail-closed). Setting `reviewerProvider: spawn` + `reviewerPreset` restores the child. `fork` cannot mount a preset (it inherits the parent composition), so the preset path never selects it.
 
-</details>
-
-<details>
-<summary>Where is my data stored? Does anything leave the machine?</summary>
+### Where is my data stored? Does anything leave the machine?
 
 The plugin sends no PerryLink telemetry and writes no arbitrary files; it appends verdicts and rejections to the host's session log as log-only `autoReview/*` events (or `plugin:dsh-auto-review/*` records on hosts exposing `appendPluginRecord`; hosts without that writer degrade to an in-memory mirror and marker-free feedback, as described below). Reviewer model calls use the host's LLM/subagent route; if `reviewerModel`/`reviewerModelProvider` select another provider, the reviewer prompt — including the compact transcript and the reviewer's own tool evidence, both best-effort redacted — is sent to that provider. The optional Phocinae backend makes an HTTP request to its configured endpoint (loopback by default; a remote endpoint requires `phocinae.allowRemoteEndpoint`) and sends only the redacted command text. The five live settings are stored by the host Settings service as profile overrides. Tool-call arguments, **tool-result text**, and user/agent text are redacted by key name, inline heuristics, and known credential shapes (`sk-…`, GitHub PATs, AWS/Google keys, JWTs, PEM private keys, …) — best-effort, not a secret scanner. The report ring buffer is in-memory and bounded. See "Security boundaries" for the reviewer's un-confined read surface.
 
-</details>
-
-<details>
-<summary>Does it fight other plugins or the human approval UI over the chain?</summary>
+### Does it fight other plugins or the human approval UI over the chain?
 
 It does not claim requests it does not own. The answerer claims only an enabled session whose resolved policy is `ai`; everything else delegates via `next()`. A claimed `ai` request is settled by the reviewer — that is what the `ai` policy means — so it no longer reaches a human; `human` policy, disabled sessions, budget/circuit exhaustion, the reviewer child's own asks, and the official Auto preset's sessions are not claimed. The answerer registers with `prepend: true`, but Cordis 4.2 has no global priority: a later `prepend` listener can still wrap outside it. Verify the loaded order with `dsh --profile <name> --dump-config`. See "Interoperability".
 
-</details>
-
-<details>
-<summary>How big is the performance overhead?</summary>
+### How big is the performance overhead?
 
 The generative reviewer is one read-only subagent per `ai`-policy request (a preset-composed activation on 0.2.1+, a one-shot fork on older hosts), bounded by the `reviewerTimeoutMs` deadline (default 60 s); an identical `workspace + tool + arguments` fingerprint reuses the recent verdict within `verdictCacheTtlMs` (only with `contextBudget.turns: 0`). The optional local Phocinae backend needs no LLM route at all: one forward pass ≈21 ms (warm GPU) / ≈1.5 s (single-thread CPU) — measured in "Measured data".
-
-</details>
 
 ## Security boundaries
 
@@ -612,8 +567,8 @@ Static evidence: `dsh-plugin-doctor` K10–K13 report `pass` for every check on 
 
 | Surface | Status |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-18; a live-provider call is not exercised): `engines.dsh >=0.2.2-0 <0.4.0-0`; regression tests cover the 0.3.x `agent-message` relay and the fs-search preset config. |
-| Node | `^24.22.3 \|\| >=26.13.1` |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (dependency graph, test suite and a real-host contract test with a scripted model, 2026-12-18; a live-provider call is not exercised): `engines.dsh >=0.3.0-rc.4 <0.4.0-0`; regression tests cover the 0.3.x `agent-message` relay and the fs-search preset config. |
+| Node | `>=24.9.0 <25` |
 | Platforms | All (host answerer; optional Web review panel via the session-projection capability) |
 | Model | Any generative model (the reviewer inherits the session agent's route; `reviewerModel` overrides), or the local non-generative `Phocinae-Largha-150M-v1` decision model (`reviewerBackend: phocinae`) |
 
@@ -630,7 +585,7 @@ Static evidence: `dsh-plugin-doctor` K10–K13 report `pass` for every check on 
 ## Development
 
 ```sh
-pnpm install                # node ^24.22.3 || >=26.13.1
+pnpm install                # node >=24.9.0 <25
 pnpm run typecheck          # tsc: src + tests against the local harness checkout
 pnpm test                   # vitest: 30 spec files
 pnpm run build              # tsc declarations + tsdown bundles (lib/, incl. the client bundle)
@@ -659,8 +614,7 @@ This project is part of the DeepSeek Harness plugin family from [PerryLink](http
 - [@weipeng1999](https://github.com/weipeng1999) — proposed independent reviewer provider/model routing ([#11](https://github.com/PerryLink/dsh-auto-review/issues/11), [discussion #12](https://github.com/PerryLink/dsh-auto-review/discussions/12)), which shipped as `reviewerProvider` / `reviewerModel`.
 - [@alexchenzl](https://github.com/alexchenzl) — listed the plugin on the DSH plugin directory ([#10](https://github.com/PerryLink/dsh-auto-review/issues/10)).
 
-<details>
-<summary>Expand all plugins</summary>
+### Expand all plugins
 
 | Plugin | Status |
 |---|---|
@@ -764,10 +718,10 @@ This project is part of the DeepSeek Harness plugin family from [PerryLink](http
 | **[dsh-test-drive](https://github.com/PerryLink/dsh-test-drive)** |  |
 | **[dsh-warranty-calc](https://github.com/PerryLink/dsh-warranty-calc)** |  |
 
-</details>
-
 ## License
 
 [LICENSE](LICENSE) (Apache License 2.0) © 2026 dsh-auto-review contributors
 
-<p align="center"><sub>Apache-2.0 · Community plugin, not affiliated with DeepSeek.</sub></p>
+*Apache-2.0 · Community plugin, not affiliated with DeepSeek.*
+
+Toolchain: [dsh-plugin-guide](https://github.com/PerryLink/dsh-plugin-guide) · [dsh-standards](https://github.com/PerryLink/dsh-standards) · [dsh-plugin-start](https://github.com/PerryLink/dsh-plugin-start)

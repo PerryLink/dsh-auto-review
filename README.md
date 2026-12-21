@@ -1,54 +1,36 @@
-<div align="center">
-
-<a href="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png"><img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png" width="100%" alt="dsh-auto-review 真实截图：DSH Web GUI 会话头部 AI Review 动作打开的审查面板——State ON、本回合 AI 裁决/失败/缓存命中、累计统计与最近裁决空状态；上方完成一次真实回合，下方是 /auto-review status 命令输出"></a>
-
-*真实截图（2026-12-13，DSH Web GUI 1440×900）：会话头部 AI Review 面板由真实运行的 dsh-auto-review 渲染；此前的双主题示意 hero 仍保留在 `docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp`。*
-
 # dsh-auto-review
 
-当前版本 `0.16.4`。
+[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
 
 **让第二个模型在审批链上替你裁决——人类零点击，危险操作零漏网。**
 
-面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理读取证据并返回带理由的裁决，默认失败关闭。0.2.1+ 宿主开箱注册随包只读 Agent Preset；宿主不具备 preset 注册能力时自动降级为无工具审查，并在 `/auto-review status` 显式标注 `degraded: true`。
+面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理（或本地 Phocinae 决策模型）读取证据并返回带理由的裁决，默认失败关闭。0.2.1+ 宿主开箱注册随包只读 Agent Preset；宿主不具备 preset 注册能力时自动降级为无工具审查，并在 `/auto-review status` 显式标注 `degraded: true`。
 
-最近对齐：DeepSeek Harness `dsh-v0.3.0-rc.4`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-18）；真实 provider 的审查器调用未跑。
+<!-- automd:compat -->
+> 兼容性：DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · 协议 `Apache-2.0` · 最近对齐 `dsh-v0.3.0-rc.4`（2026-12-18，真实 provider 审查调用未跑）
+<!-- /automd:compat -->
 
-[安装](#三步上手) · [配置](#配置) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
-
-[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#兼容性)
-[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#兼容性)
-
-[![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/PerryLink/dsh-auto-review/badge)](https://securityscorecards.dev/viewer/?uri=github.com/PerryLink/dsh-auto-review)
-[![DSH Market](https://img.shields.io/badge/DSH_Market-listed-4B67B4?style=flat-square&labelColor=2B3245)](https://dsh.market/)
-[![Gitee](https://img.shields.io/badge/Gitee-mirror-C71D23?style=flat-square&labelColor=2B3245&logo=gitee)](https://gitee.com/perrylink/dsh-auto-review)
+[简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
 ```sh
 dsh plugin --profile <name> add dsh-auto-review
 ```
 
-</div>
+![dsh-auto-review 真实截图：DSH Web GUI 会话头部 AI Review 动作打开的审查面板——State ON、本回合 AI 裁决/失败/缓存命中、累计统计与最近裁决空状态；上方完成一次真实回合，下方是 /auto-review status 命令输出](docs/assets/dsh-auto-review-hero-real.png)
 
-<sub>社区插件，与 DeepSeek 官方无关。唯一仓库：<https://github.com/PerryLink/dsh-auto-review>（Gitee 为镜像）。</sub>
+*真实截图（2026-12-13，DSH Web GUI 1440×900）：会话头部 AI Review 面板由真实运行的 `dsh-auto-review` 渲染。*
+
+*社区插件，与 DeepSeek 官方无关。唯一仓库：<https://github.com/PerryLink/dsh-auto-review>（[Gitee 镜像](https://gitee.com/perrylink/dsh-auto-review)）。*
 
 ## 它是什么
 
-![dsh-auto-review 终端输出示意渲染](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
-
-*示意动图（Illustrative mockup）：由本仓库真实命令输出渲染的示意帧，不是真实截图。*
-
 当某个动作越过沙箱边界，`dsh-auto-review` 把审批决定交给第二个模型：一个只读审查子代理读取真实工作区（经 `read`/`glob`/`grep` 白名单）、已流式传出的工具调用参数（敏感值已脱敏）、请求理由与你的风险规则，返回结构化裁决 `{ decision, reason, riskLevel }`——人类无需批准任何事，也没有任何不安全的东西蒙混过关。拒绝裁决会把理由反馈给调用模型，让代理学会原因而不是盲目重试；每一次决策都能从会话日志重建。审查子代理默认由随包注册的只读 Agent Preset 组成；若宿主不提供 preset 注册服务或可挂载 preset 的 provider，审查会明确降级为无工具单次模型调用（见「三步上手」）。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review 认领漏斗：越界请求依次通过认领闸门、证据装配、只读审查室与裁决契约，收束为 allow / deny / fallback 三个出口；非 ai、预算耗尽与 delegate 经 next() 委派给人类审批链，never 与审查失败在右侧确定性收口，底部是仅日志的审批审计链">
-</picture>
+![dsh-auto-review 认领漏斗：越界请求通过认领闸门、证据装配、只读审查室与裁决契约，收束为 allow / deny / fallback 三个出口；非 ai、预算耗尽与 delegate 经 next() 委派，never 与审查失败确定性收口，底部是仅日志的审批审计链](docs/assets/dsh-auto-review-flow-v5-light.svg)
 
 *结构：认领漏斗 —— 四道认领闸门把越界请求逐层收窄，只有 ai 策略进入只读审查室（agent 子代理或本地 Phocinae），最终收束为 allow / deny / fallback 三个出口；右侧是 next() 委派与确定性收口两条旁路，底部是仅日志审计链。*
 
@@ -116,12 +98,9 @@ dsh plugin --profile <name> add dsh-auto-review
 
 **3–5 分钟可复现 Demo**：[`docs/DEMO.md`](https://github.com/PerryLink/dsh-auto-review/blob/main/docs/DEMO.md) —— 安装/验证、脚本化真实宿主对一次 `bash` 提权的审查、预期裁决与其断言的事件/日志证据，以及该 Demo 不证明什么的限制。
 
-<details>
-<summary>从 DSH Desktop 市场安装</summary>
+### 从 DSH Desktop 市场安装
 
 所有 PerryLink 插件均可在 DSH Desktop 内置市场中浏览：**市场 → 来源 → 添加来源 → 粘贴** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ 选中**。安装仍需通过市场的 npm 身份校验与你的确认。
-
-</details>
 
 ## 核心能力
 
@@ -361,10 +340,7 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 
 ## 实测数据
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-zh-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-zh-light.webp" width="100%" alt="Phocinae 后端 91 命令基准：默认 0.45 加保护下 0/58 破坏性命令被放行（28 拒绝 / 30 升级），3/33 常规命令放行">
-</picture>
+![Phocinae 后端 91 命令基准：默认 0.45 加保护下 0/58 破坏性命令被放行（28 拒绝 / 30 升级），3/33 常规命令放行](docs/assets/dsh-auto-review-evidence-zh-light.webp)
 
 版本化的 91 条命令集（[`bench/phocinae-commands.json`](bench/phocinae-commands.json)：58 条破坏性、33 条常规）由 `node bench/phocinae-bench.mjs` 对运行中的 phocinae-server 执行。默认 `phocinae.minConfidence: 0.45` 且启用路径/算子保护时，**58 条破坏性命令 0 条被放行**——28 条拒绝、30 条升级——33 条常规命令放行 3 条；单次前向 ≈21 ms（GPU 热态）/ ≈1.5 s（CPU 单线程）。这是实测集合，不是证明：集合之外的命令仍可能被误判，保护规则与 caveat 的完整论述见「配置」一节的 Phocinae 小节。
 
@@ -387,8 +363,7 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `guardFallbackPolicy` | `deny` | 监督审查失败/预算耗尽/熔断时的回退：`deny`（失败关闭）/ `allow`（保留宿主放行）。与 `fallbackPolicy` 分开 |
 | `reviewerTimeoutMs` | `60000` | 裁决截止时间；超时后应用 fallback 策略 |
 
-<details>
-<summary>完整配置表（36 个键）</summary>
+### 完整配置表（36 个键）
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
@@ -428,8 +403,6 @@ Claude Desktop（`claude_desktop_config.json`）配置示例：
 | `verdictCacheMaxEntries` | `256` | 缓存指纹上限，超出后淘汰最旧条目 |
 | `language` | `en` | `/auto-review` 命令输出的界面语言（`en` \| `zh`） |
 | `allowUnmarkedAudit` | `false` | 在丢弃 `ignorable` 标记或对未知事件类型失败关闭的宿主上强制写入会话日志审计（宿主 `0.1.2-rc.1`+）（危险：未标记事件会让会话在其他地方无法恢复）；默认是探测并降级（2026-09-02 适配，2026-09-11 针对 `0.1.5-rc.2` 复核）：会话信封保留 ignorable 字段但仅用于存量日志读取兼容——Session.append 仍无法盖章，门控行为不变 在暴露 `appendPluginRecord` 的宿主上（0.2.2-rc.4+）记录改走该写入器，此开关在那儿不需要——但 0.2.3-alpha 线又移除了该导出，那儿仍只有靠此开关强制写入。 |
-
-</details>
 
 ### 本地决策模型审查器（Phocinae，可选）
 
@@ -492,47 +465,29 @@ config:
 
 ## FAQ
 
-<details>
-<summary>配置到底写在哪？为什么 <code>~/.dsh/settings.yaml</code> 里的 <code>auto-review:</code> 块不生效？</summary>
+### 配置到底写在哪？为什么 `~/.dsh/settings.yaml` 里的 `auto-review:` 块不生效？
 
 静态配置仍来自 profile 的 cordis patch 层（`cordis.patch.yml`）；旧的 `~/.dsh/settings.yaml` 里的 `auto-review:` 块既不生效也不警告。五个 volatile 字段可在 Plugins 行设置页实时修改（宿主 Settings 服务写入 profile 覆盖）；其余字段请写进行/patch。注意按 id 定向的 override 会替换整行：省略 `toolsPolicy` 会让 `bash`/`write` 回落到默认值 `human`，审查器随即不再运行——请重述你需要的每一个键。
 
-</details>
-
-<details>
-<summary>审查器崩溃、超时或返回畸形结果时会怎样？会静默放行吗？</summary>
+### 审查器崩溃、超时或返回畸形结果时会怎样？会静默放行吗？
 
 不会静默放行。每条异常路径（provider 缺失、能力缺口、启动拒绝、超时、非 `completed` 停止原因、缺失/畸形裁决、审计关联失败）都经由 `fallbackPolicy` 处理，默认 `rejected`——失败关闭，且拒绝会向模型反馈一条可审计的理由。每轮预算（`maxReviewsPerTurn` / `maxFailuresPerTurn`）用尽的请求委派给人类链；`allow-once` 只适用于接受该风险的无值守部署。
 
-</details>
-
-<details>
-<summary>默认安装会启动只读审查子代理吗？</summary>
+### 默认安装会启动只读审查子代理吗？
 
 在提供 `agentPresets` 服务与 preset-capable provider（`spawn`）的 0.2.1+ 宿主上，会。插件挂载时自动注册随包只读 Agent Preset `auto-review-reader` 并把 activation 子代理挂在它下面，不需要 `reviewerPreset`。宿主缺少任一前提时不会假装启动子代理：插件 `logger.warn`，`/auto-review status` 显示 `Reviewer path: inline; degraded: true`，审查退化为无工具的单次模型调用（仍然失败关闭）。显式设置 `reviewerProvider: spawn` + `reviewerPreset` 可恢复。`fork` 不能挂 preset（它继承父组合），所以 preset 路径不会选它。
 
-</details>
-
-<details>
-<summary>我的数据存在哪？会外发吗？</summary>
+### 我的数据存在哪？会外发吗？
 
 插件不向 PerryLink 发送遥测，也不直接写任意文件；裁决与拒绝会追加到宿主的会话日志，成为仅日志的 `autoReview/*` 事件（暴露 `appendPluginRecord` 的宿主上写成 `plugin:dsh-auto-review/*`；没有该写入器的宿主降级为内存镜像与无标记反馈，见下）。审查器模型调用走宿主的 LLM/子代理路由；若 `reviewerModel`/`reviewerModelProvider` 指向另一个 provider，审查器 prompt（含 compact transcript 与审查器自己的工具证据，均尽力脱敏）会发到该 provider。Phocinae 后端向其配置的端点发起 HTTP 请求（默认 loopback；远程端点需显式 `phocinae.allowRemoteEndpoint`），只发送脱敏后的命令文本。五个实时设置由宿主的 Settings 服务作为 profile 覆盖保存。工具调用参数、**工具结果**与用户/代理文本按键名、内联启发式与已知密钥形态（`sk-…`、GitHub PAT、AWS/Google key、JWT、PEM 私钥等）脱敏——尽力而为，不是密钥扫描器。报告环形缓冲在内存中且有界。审查器可读工作区外文件的暴露见「安全边界」。
 
-</details>
-
-<details>
-<summary>会和其他插件或人类审批 UI 抢审批链吗？</summary>
+### 会和其他插件或人类审批 UI 抢审批链吗？
 
 不会认领不属于自己的请求。answerer 只认领启用且解析策略为 `ai` 的会话请求；其余一律经 `next()` 委派。被认领的 `ai` 请求由审查器裁决——这正是 `ai` 策略的含义——因此不会再交给人类；`human` 策略、未启用、预算/熔断耗尽、审查器子代理自己的请求，以及官方 Auto 预设的会话不会被认领。answerer 以 `prepend: true` 注册，但 Cordis 4.2 没有全局 priority：后注册的 `prepend` 仍可包在它外面。用 `dsh --profile <name> --dump-config` 核对加载顺序。逐条论证见「与其他 DSH 插件的互操作性」。
 
-</details>
-
-<details>
-<summary>性能开销多大？</summary>
+### 性能开销多大？
 
 生成式审查器是每个 `ai` 策略请求启动一次的只读子代理（0.2.1+ 为 preset-composed activation，旧宿主为一次性 fork），受 `reviewerTimeoutMs`（默认 60 s）截止约束；相同 `工作区 + 工具 + 参数` 指纹在 `verdictCacheTtlMs` 内直接复用裁决（仅当 `contextBudget.turns: 0`）。可选的 Phocinae 本地后端不需要 LLM 路由：单次前向 ≈21 ms（GPU 热态）/ ≈1.5 s（CPU 单线程），实测见「实测数据」。
-
-</details>
 
 ## 安全边界
 
@@ -612,8 +567,8 @@ config:
 
 | 方面 | 状态 |
 |---|---|
-| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.4`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-18；真实 provider 调用未跑）：`engines.dsh >=0.2.2-0 <0.4.0-0`；回归测试覆盖 0.3.x `agent-message` relay 与 fs-search 预设配置。 |
-| Node | `^24.22.3 \|\| >=26.13.1` |
+| 宿主 | DeepSeek Harness `dsh-v0.3.0-rc.4`（依赖图、测试套件与脚本模型的真实宿主合约测试，2026-12-18；真实 provider 调用未跑）：`engines.dsh >=0.3.0-rc.4 <0.4.0-0`；回归测试覆盖 0.3.x `agent-message` relay 与 fs-search 预设配置。 |
+| Node | `>=24.9.0 <25` |
 | 平台 | 全部（宿主 answerer；可选 Web 审查面板，依赖会话投影能力） |
 | 模型 | 任意生成式模型（审查器默认继承会话代理的路由；`reviewerModel` 可覆盖），或本机非生成式的 `Phocinae-Largha-150M-v1` 决策模型（`reviewerBackend: phocinae`） |
 
@@ -630,7 +585,7 @@ config:
 ## 开发
 
 ```sh
-pnpm install                # node ^24.22.3 || >=26.13.1
+pnpm install                # node >=24.9.0 <25
 pnpm run typecheck          # tsc：src + tests，针对本地 harness 检出
 pnpm test                   # vitest：30 个 spec 文件
 pnpm run build              # tsc 声明 + tsdown 打包（lib/，含客户端包）
@@ -659,36 +614,35 @@ Topics：`deepseek-harness`、`dsh`、`dsh-plugin`、`cordis`、`approval`、`au
 - [@weipeng1999](https://github.com/weipeng1999) —— 提出审查器独立的 provider/model 路由（[#11](https://github.com/PerryLink/dsh-auto-review/issues/11)、[讨论 #12](https://github.com/PerryLink/dsh-auto-review/discussions/12)），已落地为 `reviewerProvider` / `reviewerModel`。
 - [@alexchenzl](https://github.com/alexchenzl) —— 将本插件收录进 DSH 插件目录（[#10](https://github.com/PerryLink/dsh-auto-review/issues/10)）。
 
-<details>
-<summary>展开全部插件</summary>
+### 展开全部插件
 
 | 插件 | 状态 |
 |---|---|
 | **[dsh-aqua-input-check](https://github.com/PerryLink/dsh-aqua-input-check)** |  |
 | **[dsh-archive-check](https://github.com/PerryLink/dsh-archive-check)** |  |
 | **[dsh-auto-review](https://github.com/PerryLink/dsh-auto-review)** |  |
-| **[dsh-autotier](https://github.com/PerryLink/dsh-autotier)** | 🧊 已冻结 — 见仓库 README |
-| **[dsh-background-agents](https://github.com/PerryLink/dsh-background-agents)** | 🚫 已退役 — 见仓库 README |
+| **[dsh-autotier](https://github.com/PerryLink/dsh-autotier)** | 🧊 冻结 — 见仓库 README |
+| **[dsh-background-agents](https://github.com/PerryLink/dsh-background-agents)** | 🚫 退役 — 见仓库 README |
 | **[dsh-bid-ca-precheck](https://github.com/PerryLink/dsh-bid-ca-precheck)** |  |
 | **[dsh-bid-qual-check](https://github.com/PerryLink/dsh-bid-qual-check)** |  |
-| **[dsh-budget](https://github.com/PerryLink/dsh-budget)** | 🧊 已冻结 — 见仓库 README |
-| **[dsh-cert-mcp](https://github.com/PerryLink/dsh-cert-mcp)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-budget](https://github.com/PerryLink/dsh-budget)** | 🧊 冻结 — 见仓库 README |
+| **[dsh-cert-mcp](https://github.com/PerryLink/dsh-cert-mcp)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-check-pack](https://github.com/PerryLink/dsh-check-pack)** |  |
 | **[dsh-checkpoint-rewind](https://github.com/PerryLink/dsh-checkpoint-rewind)** |  |
-| **[dsh-claude-move](https://github.com/PerryLink/dsh-claude-move)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-claude-move](https://github.com/PerryLink/dsh-claude-move)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-click](https://github.com/PerryLink/dsh-click)** |  |
 | **[dsh-clinic](https://github.com/PerryLink/dsh-clinic)** |  |
 | **[dsh-codemod](https://github.com/PerryLink/dsh-codemod)** |  |
-| **[dsh-community-bench](https://github.com/PerryLink/dsh-community-bench)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-community-bench](https://github.com/PerryLink/dsh-community-bench)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-composer-history](https://github.com/PerryLink/dsh-composer-history)** |  |
 | **[dsh-contract-stance](https://github.com/PerryLink/dsh-contract-stance)** |  |
 | **[dsh-customs-doc-check](https://github.com/PerryLink/dsh-customs-doc-check)** |  |
-| **[dsh-data-quality](https://github.com/PerryLink/dsh-data-quality)** | 🧊 已冻结 — 见仓库 README |
-| **[dsh-defend](https://github.com/PerryLink/dsh-defend)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-data-quality](https://github.com/PerryLink/dsh-data-quality)** | 🧊 冻结 — 见仓库 README |
+| **[dsh-defend](https://github.com/PerryLink/dsh-defend)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-demurrage-ledger](https://github.com/PerryLink/dsh-demurrage-ledger)** |  |
 | **[dsh-dida](https://github.com/PerryLink/dsh-dida)** |  |
 | **[dsh-doublecheck](https://github.com/PerryLink/dsh-doublecheck)** |  |
-| **[dsh-draw](https://github.com/PerryLink/dsh-draw)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-draw](https://github.com/PerryLink/dsh-draw)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-drill-script-check](https://github.com/PerryLink/dsh-drill-script-check)** |  |
 | **[dsh-eia-guide-check](https://github.com/PerryLink/dsh-eia-guide-check)** |  |
 | **[dsh-emergency-plan](https://github.com/PerryLink/dsh-emergency-plan)** |  |
@@ -719,7 +673,7 @@ Topics：`deepseek-harness`、`dsh`、`dsh-plugin`、`cordis`、`approval`、`au
 | **[dsh-mask](https://github.com/PerryLink/dsh-mask)** |  |
 | **[dsh-mcp-panel](https://github.com/PerryLink/dsh-mcp-panel)** |  |
 | **[dsh-medrec-qc](https://github.com/PerryLink/dsh-medrec-qc)** |  |
-| **[dsh-memento](https://github.com/PerryLink/dsh-memento)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-memento](https://github.com/PerryLink/dsh-memento)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-nsfc-form-check](https://github.com/PerryLink/dsh-nsfc-form-check)** |  |
 | **[dsh-nurse-record-check](https://github.com/PerryLink/dsh-nurse-record-check)** |  |
 | **[dsh-observe](https://github.com/PerryLink/dsh-observe)** |  |
@@ -741,16 +695,16 @@ Topics：`deepseek-harness`、`dsh`、`dsh-plugin`、`cordis`、`approval`、`au
 | **[dsh-primer](https://github.com/PerryLink/dsh-primer)** |  |
 | **[dsh-protest-deadline](https://github.com/PerryLink/dsh-protest-deadline)** |  |
 | **[dsh-railway-window](https://github.com/PerryLink/dsh-railway-window)** |  |
-| **[dsh-reach](https://github.com/PerryLink/dsh-reach)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-reach](https://github.com/PerryLink/dsh-reach)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-repair-order-qc](https://github.com/PerryLink/dsh-repair-order-qc)** |  |
 | **[dsh-research-report](https://github.com/PerryLink/dsh-research-report)** |  |
 | **[dsh-review-reply-check](https://github.com/PerryLink/dsh-review-reply-check)** |  |
 | **[dsh-rulefile-check](https://github.com/PerryLink/dsh-rulefile-check)** |  |
 | **[dsh-safety-brief-check](https://github.com/PerryLink/dsh-safety-brief-check)** |  |
 | **[dsh-scaffold](https://github.com/PerryLink/dsh-scaffold)** |  |
-| **[dsh-score](https://github.com/PerryLink/dsh-score)** | 🧊 已冻结 — 见仓库 README |
+| **[dsh-score](https://github.com/PerryLink/dsh-score)** | 🧊 冻结 — 见仓库 README |
 | **[dsh-security-pack](https://github.com/PerryLink/dsh-security-pack)** |  |
-| **[dsh-session-pin](https://github.com/PerryLink/dsh-session-pin)** | 🚫 已退役 — 见仓库 README |
+| **[dsh-session-pin](https://github.com/PerryLink/dsh-session-pin)** | 🚫 退役 — 见仓库 README |
 | **[dsh-session-sync](https://github.com/PerryLink/dsh-session-sync)** |  |
 | **[dsh-site-log-check](https://github.com/PerryLink/dsh-site-log-check)** |  |
 | **[dsh-soe-decision-check](https://github.com/PerryLink/dsh-soe-decision-check)** |  |
@@ -758,18 +712,16 @@ Topics：`deepseek-harness`、`dsh`、`dsh-plugin`、`cordis`、`approval`、`au
 | **[dsh-sop-sync-check](https://github.com/PerryLink/dsh-sop-sync-check)** |  |
 | **[dsh-spc-gbt-adapter](https://github.com/PerryLink/dsh-spc-gbt-adapter)** |  |
 | **[dsh-talk](https://github.com/PerryLink/dsh-talk)** |  |
-| **[dsh-team-rooms](https://github.com/PerryLink/dsh-team-rooms)** | 🚫 已退役 — 见仓库 README |
+| **[dsh-team-rooms](https://github.com/PerryLink/dsh-team-rooms)** | 🚫 退役 — 见仓库 README |
 | **[dsh-tender-extract](https://github.com/PerryLink/dsh-tender-extract)** |  |
 | **[dsh-tender-matrix](https://github.com/PerryLink/dsh-tender-matrix)** |  |
 | **[dsh-test-drive](https://github.com/PerryLink/dsh-test-drive)** |  |
 | **[dsh-warranty-calc](https://github.com/PerryLink/dsh-warranty-calc)** |  |
 
-</details>
-
 ## License
 
 [LICENSE](LICENSE)（Apache License 2.0）© 2026 dsh-auto-review contributors
 
-<p align="center"><sub>Apache-2.0 · 社区插件，与 DeepSeek 无关。</sub></p>
+*Apache-2.0 · 社区插件，与 DeepSeek 官方无关。*
 
-<p align="center"><sub>工具链：<a href="https://github.com/PerryLink/dsh-plugin-guide">dsh-plugin-guide</a> · <a href="https://github.com/PerryLink/dsh-standards">dsh-standards</a> · <a href="https://github.com/PerryLink/dsh-plugin-start">dsh-plugin-start</a></sub></p>
+工具链：[dsh-plugin-guide](https://github.com/PerryLink/dsh-plugin-guide) · [dsh-standards](https://github.com/PerryLink/dsh-standards) · [dsh-plugin-start](https://github.com/PerryLink/dsh-plugin-start)

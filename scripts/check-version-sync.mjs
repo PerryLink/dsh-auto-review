@@ -1,6 +1,8 @@
 // Version/document single-source check for PerryLink DSH plugins.
-// Fails when README's "current version" disagrees with package.json, or when the
-// marketplace compatibility list omits the host lines we actually test.
+// Fails when a README's optional "current version" line disagrees with
+// package.json, or when the marketplace compatibility list omits the host lines
+// we actually test. README v2.0 removed the hand-written version line, so its
+// absence is no longer a warning.
 // Warnings (not failures) cover CHANGELOG and engines.node drift.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,9 +26,7 @@ for (const file of ['README.md', 'README-en.md']) {
   const read = currentVersion(file)
   if (!read.found) {
     warnings.push(`${file}: not found, skipped`)
-  } else if (read.version === null) {
-    warnings.push(`${file}: no "当前版本 / Current version" line found`)
-  } else if (read.version !== version) {
+  } else if (read.version !== null && read.version !== version) {
     failures.push(`${file}: says ${read.version}, package.json says ${version}`)
   }
 }
@@ -46,8 +46,8 @@ if (typeof dshEngine === 'string' && dshEngine.includes('||')) {
 }
 
 const nodeEngine = pkg.engines?.node
-if (nodeEngine !== '^24.22.3 || >=26.13.1') {
-  warnings.push(`engines.node is "${nodeEngine ?? '<missing>'}"; host requires "^24.22.3 || >=26.13.1"`)
+if (nodeEngine !== '>=24.9.0 <25') {
+  warnings.push(`engines.node is "${nodeEngine ?? '<missing>'}"; expected ">=24.9.0 <25"`)
 }
 
 if (fs.existsSync(path.join(root, 'CHANGELOG.md'))) {

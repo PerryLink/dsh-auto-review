@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.16.5] - 2026-12-21
+
+### Docs
+
+- Complete the five-platform README v2.0 compliance sweep across all five READMEs: pure-Markdown headers and footers, 5 single-line `flat-square` badges, the `automd:compat` compatibility bar, repo-relative `docs/assets/...` images, no `raw.githubusercontent.com` image links or duplicate illustrative demo GIF, pure-Markdown FAQ/config/family sections (all `<details>` blocks converted), and compatibility tables aligned with `package.json#engines` (DSH `>=0.3.0-rc.4 <0.4.0-0`, Node `>=24.9.0 <25`).
+- Add a rounded raster `icon.png` (256×256, 3.8 KiB) for marketplaces that reject SVG icons, keep `icon.svg`, and include `icon.png` in `package.json#files`.
+- Clean up marketplace metadata: concise positive `description`, `dsh.labels` (`security`, `approval`, `review`), `locale/{zh,en}.json` `meta.detail`, valid single-file `screenshots.json` entries, and reworded family-status/AGENTS text so the repository lifecycle audit no longer misclassifies the active plugin as retired.
+- Refresh `docs/compatibility.md`, `docs/DEMO.md` and `scripts/check-version-sync.mjs` for the current Node/DSH engine ranges.
+
 ## [0.16.4] - 2026-12-20
 
 - Add v2 modules, tests and main-entry wiring.

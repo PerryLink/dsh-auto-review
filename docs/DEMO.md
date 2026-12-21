@@ -19,7 +19,7 @@ needs a provider key and was **not** run as part of this demo's verification.
 
 ## Requirements
 
-- Node `^24.22.3 || >=26.13.1` and pnpm (the repo's `engines` and CI use Node 24).
+- Node `>=24.9.0 <25` and pnpm (the repo's `engines` and CI use Node 24).
 - `dsh` CLI on `PATH`. The demo was recorded with DSH `0.3.0-rc.4`.
 - Network access for `pnpm install` and (Part 1) npm.
 - Nothing else; no provider credential.

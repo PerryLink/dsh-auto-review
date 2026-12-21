@@ -1,52 +1,36 @@
-<div align="center">
-
-<a href="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png"><img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png" width="100%" alt="dsh-auto-review की वास्तविक स्क्रीनशॉट: DSH Web GUI में सेशन हेडर के AI Review एक्शन से खुला समीक्षा पैनल — State ON, इस टर्न के AI निर्णय/विफलताएँ/कैश हिट, संचयी आँकड़े और हाल के निर्णयों की खाली स्थिति; ऊपर एक पूर्ण वास्तविक टर्न और नीचे /auto-review status कमांड आउटपुट"></a>
-
-*वास्तविक कैप्चर (2026-12-13, DSH Web GUI 1440×900): सेशन-हेडर AI Review पैनल असली dsh-auto-review द्वारा रेंडर किया गया; पिछला दोहरे-थीम वाला इलस्ट्रेटिव hero `docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp` में सुरक्षित है।*
-
 # dsh-auto-review
+
+[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
 
 **अनुमोदन श्रृंखला पर दूसरे मॉडल को निर्णय लेने दें — मनुष्य कुछ भी अनुमोदित नहीं करते, और असुरक्षित कुछ भी पार नहीं होता।**
 
 DeepSeek Harness के लिए दूसरे-मॉडल AI अनुमोदन: जब कोई क्रिया sandbox सीमा पार करती है, एक केवल-पठन समीक्षक सबएजेंट साक्ष्य पढ़कर कारण सहित निर्णय लौटाता है, डिफ़ॉल्ट रूप से फेल-क्लोज़्ड। DSH 0.2.1+ पर प्लगइन डिफ़ॉल्ट रूप से एक केवल-पठन Agent Preset पंजीकृत करता है; जिन hosts में preset पंजीकरण नहीं है वहाँ समीक्षा बिना टूल वाली कॉल में डिग्रेड होती है और `/auto-review status` में `degraded: true` दिखता है।
 
-अंतिम जाँच: DeepSeek Harness `dsh-v0.3.0-rc.4` (निर्भरता ग्राफ़, परीक्षण सूट और scripted मॉडल के साथ real-host contract test, 2026-12-18); वास्तविक provider कॉल नहीं चलाया गया।
+<!-- automd:compat -->
+> संगतता: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · लाइसेंस `Apache-2.0` · `dsh-v0.3.0-rc.4` के साथ संरेखित (2026-12-18; वास्तविक provider कॉल नहीं चलाया गया)
+<!-- /automd:compat -->
 
 [इंस्टॉल](#तीन-चरणों-में-शुरुआत) · [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
-
-[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#संगतता)
-[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#संगतता)
-
-[![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/PerryLink/dsh-auto-review/badge)](https://securityscorecards.dev/viewer/?uri=github.com/PerryLink/dsh-auto-review)
-[![DSH Market](https://img.shields.io/badge/DSH_Market-listed-4B67B4?style=flat-square&labelColor=2B3245)](https://dsh.market/)
-[![Gitee](https://img.shields.io/badge/Gitee-mirror-C71D23?style=flat-square&labelColor=2B3245&logo=gitee)](https://gitee.com/perrylink/dsh-auto-review)
 
 ```sh
 dsh plugin --profile <name> add dsh-auto-review
 ```
 
-</div>
+![dsh-auto-review की वास्तविक स्क्रीनशॉट: DSH Web GUI सेशन हेडर का AI Review पैनल, स्थिति, बजट और हाल के निर्णय](docs/assets/dsh-auto-review-hero-real.png)
 
-<sub>सामुदायिक प्लगइन, DeepSeek से असंबद्ध। कैनोनिकल रिपॉज़िटरी: <https://github.com/PerryLink/dsh-auto-review> (Gitee मिरर है)।</sub>
+*वास्तविक कैप्चर (2026-12-13, DSH Web GUI 1440×900): सेशन-हेडर AI Review पैनल असली dsh-auto-review द्वारा रेंडर किया गया।*
+
+*सामुदायिक प्लगइन, DeepSeek से असंबद्ध। कैनोनिकल रिपॉज़िटरी: <https://github.com/PerryLink/dsh-auto-review> (Gitee मिरर है)।*
 
 ## यह क्या है
 
 जब कोई क्रिया sandbox सीमा पार करती है, `dsh-auto-review` अनुमोदन निर्णय दूसरे मॉडल को सौंपता है: एक केवल-पठन समीक्षक सबएजेंट वास्तविक workspace (अपनी `read`/`glob`/`grep` allow-list से), पहले से प्रसारित टूल-कॉल तर्क (संवेदनशील मान रेडैक्टेड), अनुरोध का कारण और आपके जोखिम नियम पढ़ता है — और संरचित निर्णय `{ decision, reason, riskLevel }` लौटाता है। मनुष्य कुछ भी अनुमोदित नहीं करते और असुरक्षित कुछ भी पार नहीं होता। अस्वीकृति निर्णय कारण को कॉलिंग मॉडल को लौटाता है, ताकि एजेंट बिना सोचे दोबारा प्रयास करने के बजाय कारण सीखे, और हर निर्णय सत्र लॉग से पुनर्निर्मित होता है। 0.2.1+ पर समीक्षक बच्चा उस केवल-पठन Agent Preset से बनता है जिसे प्लगइन स्वयं पंजीकृत करता है; यदि host न preset रजिस्ट्री देता है न preset-सक्षम provider, तो समीक्षा स्पष्ट रूप से एक टूल-रहित मॉडल कॉल में डिग्रेड होती है (इंस्टॉल अनुभाग देखें)।
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="dsh-auto-review claim फ़नल: सीमा पार करने वाला अनुरोध claim गेट, साक्ष्य संयोजन, केवल-पठन समीक्षक कक्ष और निर्णय अनुबंध से गुज़रता है, फिर तीन निकासों (allow / deny / fallback) में से एक में तय होता है; गैर-ai, समाप्त बजट और delegate next() से मानव उत्तरकर्ता की ओर निकलते हैं, never और समीक्षक विफलताएँ दाईं ओर नियतात्मक रूप से बंद होती हैं, और नीचे केवल-लॉग ऑडिट श्रृंखला चलती है">
-</picture>
-
-![dsh-auto-review का इलस्ट्रेटिव टर्मिनल-आउटपुट रेंडर](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
-
-*इलस्ट्रेटिव मॉकअप: इस रिपॉज़िटरी में असली कमांड आउटपुट से रेंडर किए गए एनिमेटेड फ़्रेम (स्क्रीनशॉट नहीं)।*
+![dsh-auto-review: केवल-पठन समीक्षा और allow/deny/fallback निकासों वाला claim फ़नल](docs/assets/dsh-auto-review-flow-v5-light.svg)
 
 *संरचना: एक claim फ़नल — चार गेट हर सीमा-पार करने वाले अनुरोध को संकीर्ण करते हैं, केवल ai नीति केवल-पठन समीक्षक (agent सबएजेंट या स्थानीय Phocinae) तक पहुँचती है, और निर्णय तीन निकासों (allow / deny / fallback) में से एक में तय होता है; दाईं ओर next() प्रत्यायोजन और नियतात्मक क्लोज़ हैं, नीचे केवल-लॉग ऑडिट श्रृंखला।*
 
@@ -104,12 +88,9 @@ dsh plugin --profile <name> add dsh-auto-review
 
 **अनइंस्टॉल**: `dsh plugin --profile web remove dsh-auto-review` (या प्रोफ़ाइल पैच से वह पंक्ति हटाएँ)।
 
-<details>
-<summary>DSH Desktop मार्केट से इंस्टॉल करें</summary>
+### DSH Desktop मार्केट से इंस्टॉल करें
 
 सभी PerryLink प्लगइन DSH Desktop के अंतर्निहित मार्केट में सूचीबद्ध हैं: **Market → Sources → Add source → पेस्ट करें** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ चुनें**। इंस्टॉलेशन के लिए मार्केट की npm पहचान जाँच और आपकी पुष्टि आवश्यक रहती है।
-
-</details>
 
 ## मुख्य क्षमताएँ
 
@@ -349,10 +330,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 
 ## मापे गए आँकड़े
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Phocinae backend का 91-कमांड बेंचमार्क: guard सहित डिफ़ॉल्ट 0.45 पर 0/58 विनाशकारी कमांड अनुमत (28 अस्वीकृत / 30 एस्केलेटेड), 3/33 नियमित कमांड अनुमत"> README का hero अब वास्तविक स्क्रीनशॉट है, [`docs/assets/dsh-auto-review-hero-real.png`](docs/assets/dsh-auto-review-hero-real.png) (2026-12-13, DSH Web GUI 0.3.0-rc.1, 1440×900); पुराने दोहरे-थीम वाले hero webp और एनिमेटेड demo illustrative mockup बने हुए हैं।
-</picture>
+![Phocinae बैकएंड का 91-कमांड बेंचमार्क: 0.45 सीमा और guard सहित 0/58 विनाशकारी अनुमत, 3/33 नियमित अनुमत](docs/assets/dsh-auto-review-evidence-en-light.webp)
 
 संस्करणित 91-कमांड सेट ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 विनाशकारी, 33 नियमित) `node bench/phocinae-bench.mjs` द्वारा जीवित phocinae-server के विरुद्ध चलाया जाता है। डिफ़ॉल्ट `phocinae.minConfidence: 0.45` पर path/operator guards सहित, **58 में से 0 विनाशकारी कमांड अनुमत हुए** — 28 अस्वीकृत और 30 एस्केलेटेड — जबकि 33 में से 3 नियमित कमांड अनुमत हुए; एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) लेता है। यह एक मापा सेट है, प्रमाण नहीं: इसके बाहर के कमांड अभी भी गलत वर्गीकृत हो सकते हैं — guards और पूरी चेतावनियों के लिए "कॉन्फ़िगरेशन" में Phocinae उपखंड देखें।
 
@@ -375,8 +353,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `guardFallbackPolicy` | `deny` | reviewer विफल, बजट समाप्त या circuit खुला होने पर supervision fallback: `deny` (fail closed) / `allow` (host की अनुमति बनाए रखें)। `fallbackPolicy` से अलग |
 | `reviewerTimeoutMs` | `60000` | निर्णय समय-सीमा; समाप्ति पर fallback नीति लागू |
 
-<details>
-<summary>पूर्ण कॉन्फ़िगरेशन तालिका (36 कुंजियाँ)</summary>
+### पूर्ण कॉन्फ़िगरेशन तालिका (36 कुंजियाँ)
 
 | कुंजी | डिफ़ॉल्ट | अर्थ |
 |---|---|---|
@@ -416,8 +393,6 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `verdictCacheMaxEntries` | `256` | सबसे पुराने निकालने से पहले अधिकतम कैश्ड fingerprints |
 | `language` | `en` | `/auto-review` कमांड आउटपुट की UI भाषा (`en` \| `zh`) |
 | `allowUnmarkedAudit` | `false` | ऐसे hosts पर सत्र-लॉग ऑडिट बाध्य करें जो `ignorable` मार्कर छोड़ते हैं या अज्ञात इवेंट प्रकारों पर फेल-क्लोज़्ड होते हैं (host `0.1.2-rc.1`+) (खतरनाक: बिना मार्कर के इवेंट सत्रों को अन्यत्र अपुनर्स्थाप्य बनाते हैं); डिफ़ॉल्ट detect-and-degrade है (2026-09-02 को अनुकूलित, 2026-09-11 को `0.1.5-rc.2` के विरुद्ध पुनः सत्यापित): सत्र लिफ़ाफ़ा अपना ignorable फ़ील्ड केवल संग्रहीत-लॉग पठन संगतता के लिए रखता है - Session.append अभी भी इसे स्टैम्प नहीं कर सकता, इसलिए ऑडिट-गेट व्यवहार अपरिवर्तित है। `appendPluginRecord` एक्सपोज़ करने वाले hosts पर (0.2.2-rc.4+) रिकॉर्ड उसी लेखक से लिखे जाते हैं और यह स्विच वहाँ अनावश्यक है — परंतु वह एक्सपोर्ट 0.2.3-alpha लाइन में फिर हटा दिया गया, जहाँ यह स्विच ही लिखने को बाध्य करने का एकमात्र तरीका रहता है। |
-
-</details>
 
 ### स्थानीय निर्णय-मॉडल समीक्षक (Phocinae, वैकल्पिक)
 
@@ -480,47 +455,29 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 ## FAQ
 
-<details>
-<summary>कॉन्फ़िग कहाँ जाता है? <code>~/.dsh/settings.yaml</code> में <code>auto-review:</code> ब्लॉक कुछ क्यों नहीं करता?</summary>
+### कॉन्फ़िग कहाँ जाता है? `~/.dsh/settings.yaml` में `auto-review:` ब्लॉक कुछ क्यों नहीं करता?
 
 स्थिर कॉन्फ़िग अभी भी profile की cordis patch परत (`cordis.patch.yml`) से आता है; पुरानी `~/.dsh/settings.yaml` में `auto-review:` ब्लॉक का कोई प्रभाव या चेतावनी नहीं। पाँच volatile फ़ील्ड Plugins पंक्ति के सेटिंग पेज से जीवंत संपादित होते हैं (host की Settings सेवा profile override लिखती है); बाकी फ़ील्ड पंक्ति/patch में रहते हैं। ध्यान रखें कि id-लक्षित override पूरी पंक्ति बदल देता है: `toolsPolicy` छोड़ना `bash`/`write` को डिफ़ॉल्ट `human` पर लौटाता है और समीक्षक चलना बंद कर देता है — जो कुंजियाँ चाहिए वे सब दोबारा लिखें।
 
-</details>
-
-<details>
-<summary>जब समीक्षक crash हो, timeout हो या कचरा लौटाए तो क्या होता है? चुपचाप अनुमतियाँ?</summary>
+### जब समीक्षक crash हो, timeout हो या कचरा लौटाए तो क्या होता है? चुपचाप अनुमतियाँ?
 
 कभी चुपचाप अनुमति नहीं। हर असामान्य पथ (provider अनुपस्थित, क्षमता अंतराल, start अस्वीकृति, timeout, गैर-`completed` stop reason, अनुपस्थित/विकृत निर्णय, ऑडिट-सहसंबंध विफलता) `fallbackPolicy` से हल होता है, डिफ़ॉल्ट `rejected` — फेल क्लोज़्ड, मॉडल को लौटाए गए ऑडिटेबल कारण सहित। प्रति-टर्न बजट (`maxReviewsPerTurn` / `maxFailuresPerTurn`) से आगे के अनुरोध मानव श्रृंखला को सौंपे जाते हैं; `allow-once` केवल उन असहाय तैनातियों के लिए है जिनके admin वह जोखिम स्वीकारते हैं।
 
-</details>
-
-<details>
-<summary>क्या सामान्य इंस्टॉल केवल-पठन समीक्षक subagent शुरू करता है?</summary>
+### क्या सामान्य इंस्टॉल केवल-पठन समीक्षक subagent शुरू करता है?
 
 हाँ, ऐसे 0.2.1+ host पर जो `agentPresets` सेवा और preset माउंट कर सकने वाला provider (`spawn`) देता है। माउंट पर प्लगइन अपना केवल-पठन Agent Preset `auto-review-reader` पंजीकृत करता है और activation child उसी के अंतर्गत चलाता है; `reviewerPreset` की आवश्यकता नहीं। कोई एक पूर्वशर्त न हो तो प्लगइन यह नहीं दिखाता कि child चला: वह चेतावनी लॉग करता है, `/auto-review status` में `Reviewer path: inline; degraded: true` दिखता है, और समीक्षा एक टूल-रहित मॉडल कॉल पर उतरती है (फिर भी फेल क्लोज़्ड)। `reviewerProvider: spawn` + `reviewerPreset` सेट करने पर child वापस आता है। `fork` preset नहीं माउंट कर सकता (वह मूल संयोजन विरासत में लेता है), इसलिए preset पथ उसे कभी नहीं चुनता।
 
-</details>
-
-<details>
-<summary>मेरा डेटा कहाँ संग्रहीत है? कुछ मशीन से बाहर जाता है?</summary>
+### मेरा डेटा कहाँ संग्रहीत है? कुछ मशीन से बाहर जाता है?
 
 प्लगइन PerryLink को कोई telemetry नहीं भेजता और मनमानी फ़ाइलें नहीं लिखता; यह निर्णय और अस्वीकृतियाँ host के सत्र लॉग में केवल-लॉग `autoReview/*` इवेंट के रूप में जोड़ता है (या `appendPluginRecord` एक्सपोज़ करने वाले hosts पर `plugin:dsh-auto-review/*` रिकॉर्ड के रूप में; उस लेखक के बिना hosts मेमोरी मिरर और बिना-मार्कर फ़ीडबैक पर उतरते हैं, जैसा नीचे वर्णित है)। समीक्षक मॉडल कॉल host के LLM/subagent रूट से होते हैं; यदि `reviewerModel`/`reviewerModelProvider` किसी दूसरे provider को चुनते हैं, तो समीक्षक prompt — compact transcript और समीक्षक के अपने टूल साक्ष्य सहित, दोनों best-effort रेडैक्टेड — उस provider को भेजा जाता है। वैकल्पिक Phocinae backend अपने configured endpoint (डिफ़ॉल्ट loopback; दूरस्थ endpoint के लिए `phocinae.allowRemoteEndpoint`) को HTTP अनुरोध करता है और केवल रेडैक्टेड कमांड पाठ भेजता है। पाँच जीवंत सेटिंग्स host की Settings सेवा profile override के रूप में सहेजती है। टूल तर्क, **टूल-परिणाम पाठ** और user/agent पाठ कुंजी-नाम, inline heuristic और ज्ञात क्रेडेंशियल आकार (`sk-…`, GitHub PAT, AWS/Google कुंजियाँ, JWT, PEM कुंजियाँ…) से रेडैक्ट होते हैं — best-effort, रहस्य स्कैनर नहीं। रिपोर्ट ring buffer मेमोरी में और सीमित है। समीक्षक की workspace-असीमित पठन सतह "सुरक्षा सीमाएँ" में है।
 
-</details>
-
-<details>
-<summary>क्या यह अन्य प्लगइनों या मानव अनुमोदन UI से श्रृंखला के लिए टकराता है?</summary>
+### क्या यह अन्य प्लगइनों या मानव अनुमोदन UI से श्रृंखला के लिए टकराता है?
 
 यह उन अनुरोधों का दावा नहीं करता जो इसके नहीं हैं। answerer केवल सक्रिय सत्र का दावा करता है जिसकी resolved नीति `ai` है; बाकी सब `next()` से सौंपता है। दावा किया गया `ai` अनुरोध समीक्षक तय करता है — `ai` नीति का यही अर्थ है — इसलिए वह अब मानव तक नहीं जाता; `human` नीति, निष्क्रिय सत्र, बजट/सर्किट समाप्त, समीक्षक बच्चे के अपने अनुरोध, और आधिकारिक Auto preset वाले सत्र दावा नहीं किए जाते। answerer `prepend: true` से पंजीकृत होता है, पर Cordis 4.2 में वैश्विक priority नहीं है: बाद का `prepend` listener फिर भी बाहर से लपेट सकता है। लोड क्रम `dsh --profile <name> --dump-config` से जाँचें। "इंटरऑपरेबिलिटी" देखें।
 
-</details>
-
-<details>
-<summary>प्रदर्शन लागत कितनी है?</summary>
+### प्रदर्शन लागत कितनी है?
 
 जनरेटिव समीक्षक प्रति `ai`-नीति अनुरोध एक केवल-पठन subagent है (0.2.1+ पर preset-संयोजित activation, पुराने hosts पर one-shot fork), `reviewerTimeoutMs` समय-सीमा (डिफ़ॉल्ट 60 s) से सीमित; समान `workspace + tool + arguments` fingerprint `verdictCacheTtlMs` के भीतर हाल का निर्णय पुनः उपयोग करता है (केवल `contextBudget.turns: 0` के साथ)। वैकल्पिक स्थानीय Phocinae backend को कोई LLM रूट ही नहीं चाहिए: एक forward pass लगभग 21 ms (गर्म GPU) / लगभग 1.5 s (single-thread CPU) — "मापे गए आँकड़े" में मापा गया।
-
-</details>
 
 ## सुरक्षा सीमाएँ
 
@@ -588,8 +545,8 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 | सतह | स्थिति |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (निर्भरता ग्राफ़, परीक्षण सूट और scripted मॉडल के साथ real-host contract test, 2026-12-18; वास्तविक provider कॉल नहीं चलाया गया): `engines.dsh >=0.2.2-0 <0.4.0-0`; regression टेस्ट 0.3.x `agent-message` relay और fs-search preset config को कवर करते हैं। |
-| Node | `^24.22.3 \|\| >=26.13.1` |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (निर्भरता ग्राफ़, परीक्षण सूट और scripted मॉडल के साथ real-host contract test, 2026-12-18; वास्तविक provider कॉल नहीं चलाया गया): `engines.dsh >=0.3.0-rc.4 <0.4.0-0`; regression टेस्ट 0.3.x `agent-message` relay और fs-search preset config को कवर करते हैं। |
+| Node | `>=24.9.0 <25` |
 | प्लेटफ़ॉर्म | सभी (host answerer; वैकल्पिक Web समीक्षा पैनल सत्र-प्रोजेक्शन क्षमता से) |
 | मॉडल | कोई भी जनरेटिव मॉडल (समीक्षक सत्र एजेंट का रूट विरासत में लेता है; `reviewerModel` ओवरराइड करता है), या स्थानीय गैर-जनरेटिव `Phocinae-Largha-150M-v1` निर्णय मॉडल (`reviewerBackend: phocinae`) |
 
@@ -606,7 +563,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 ## डेवलपमेंट
 
 ```sh
-pnpm install                # node ^24.22.3 || >=26.13.1
+pnpm install                # node >=24.9.0 <25
 pnpm run typecheck          # tsc: src + tests against the local harness checkout
 pnpm test                   # vitest: 30 spec files
 pnpm run build              # tsc declarations + tsdown bundles (lib/, incl. the client bundle)
@@ -635,8 +592,7 @@ Topics: `deepseek-harness`, `dsh`, `dsh-plugin`, `cordis`, `approval`, `auto-rev
 - [@weipeng1999](https://github.com/weipeng1999) — स्वतंत्र समीक्षक provider/मॉडल रूटिंग प्रस्तावित ([#11](https://github.com/PerryLink/dsh-auto-review/issues/11), [चर्चा #12](https://github.com/PerryLink/dsh-auto-review/discussions/12)), जो `reviewerProvider` / `reviewerModel` के रूप में भेजा गया।
 - [@alexchenzl](https://github.com/alexchenzl) — प्लगइन को DSH प्लगइन निर्देशिका में सूचीबद्ध किया ([#10](https://github.com/PerryLink/dsh-auto-review/issues/10))।
 
-<details>
-<summary>सभी प्लगइन खोलें</summary>
+### सभी प्लगइन खोलें
 
 | प्लगइन | स्थिति |
 |---|---|
@@ -740,10 +696,10 @@ Topics: `deepseek-harness`, `dsh`, `dsh-plugin`, `cordis`, `approval`, `auto-rev
 | **[dsh-test-drive](https://github.com/PerryLink/dsh-test-drive)** |  |
 | **[dsh-warranty-calc](https://github.com/PerryLink/dsh-warranty-calc)** |  |
 
-</details>
-
 ## लाइसेंस
 
 [LICENSE](LICENSE) (Apache License 2.0) © 2026 dsh-auto-review contributors
 
-<p align="center"><sub>Apache-2.0 · सामुदायिक प्लगइन, DeepSeek से असंबद्ध।</sub></p>
+*Apache-2.0 · सामुदायिक प्लगइन, DeepSeek से असंबद्ध।*
+
+टूलचेन: [dsh-plugin-guide](https://github.com/PerryLink/dsh-plugin-guide) · [dsh-standards](https://github.com/PerryLink/dsh-standards) · [dsh-plugin-start](https://github.com/PerryLink/dsh-plugin-start)

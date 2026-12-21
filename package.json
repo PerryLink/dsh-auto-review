@@ -1,8 +1,8 @@
 {
   "name": "dsh-auto-review",
-  "version": "0.16.4",
+  "version": "0.16.5",
   "packageManager": "pnpm@11.7.0",
-  "description": "Second-model AI auto-review for DeepSeek Harness approval requests: a read-only reviewer subagent or the local non-generative Phocinae-Largha-150M-v1 decision model decides allow/deny on the approval answerer chain, with fail-closed fallback and full session-log audit.",
+  "description": "Second-model AI auto-review for DeepSeek Harness approvals: a read-only reviewer subagent or local Phocinae-Largha-150M-v1 decision model returns allow/deny verdicts with fail-closed fallback and session-log audit.",
   "private": false,
   "author": {
     "name": "PerryLink"
@@ -71,6 +71,7 @@
     "PRIVACY.md",
     "docs/assets/*",
     "icon.svg",
+    "icon.png",
     "locale/*.json"
   ],
   "dsh": {
@@ -93,7 +94,11 @@
       "sessions:read",
       "sessions:write"
     ],
-    "labels": []
+    "labels": [
+      "security",
+      "approval",
+      "review"
+    ]
   },
   "dshWorkshop": {
     "schema": "omdsh-workshop-package/v1",

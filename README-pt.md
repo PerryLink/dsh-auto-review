@@ -1,52 +1,36 @@
-<div align="center">
-
-<a href="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png"><img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-hero-real.png" width="100%" alt="Captura real do dsh-auto-review: o painel de revisão aberto pela ação AI Review no cabeçalho da sessão no DSH Web GUI — estado ON, veredictos/falhas/acertos de cache do turno, estatísticas acumuladas e o estado vazio de veredictos recentes; acima um turno real concluído e abaixo a saída do comando /auto-review status"></a>
-
-*Captura real (2026-12-13, DSH Web GUI 1440×900): o painel AI Review do cabeçalho da sessão renderizado pelo dsh-auto-review real; o hero ilustrativo de tema duplo anterior é mantido em `docs/assets/dsh-auto-review-hero-{zh,en}-{light,dark}.webp`.*
-
 # dsh-auto-review
+
+[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
+[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
 
 **Deixe um segundo modelo decidir na cadeia de aprovação — humanos não aprovam nada e nada inseguro passa.**
 
 Aprovação por segundo modelo de IA para o DeepSeek Harness: quando uma ação cruza a fronteira do sandbox, um subagente revisor somente-leitura lê as evidências e devolve um veredito com motivo, falhando fechado por padrão. No DSH 0.2.1+ o plugin registra de série um Agent Preset somente-leitura; se o host não consegue registrar presets, a revisão degrada para uma chamada sem ferramentas e informa isso em `/auto-review status` (`degraded: true`).
 
-Última verificação: DeepSeek Harness `dsh-v0.3.0-rc.4` (grafo de dependências, suíte de testes e contrato de host real com um modelo scriptado, 2026-12-18); uma chamada real a um provider não é executada.
+<!-- automd:compat -->
+> Compatibilidade: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Licença `Apache-2.0` · Alinhado com `dsh-v0.3.0-rc.4` (2026-12-18; chamada real a um provider não executada)
+<!-- /automd:compat -->
 
 [Instalar](#instalação-em-três-passos) · [Configuração](#configuração) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
-
-[![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.4.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibilidade)
-[![npm](https://img.shields.io/npm/v/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-auto-review/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&labelColor=2B3245)](#compatibilidade)
-
-[![Stars](https://img.shields.io/github/stars/PerryLink/dsh-auto-review?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-auto-review/stargazers)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
-[![dshfind](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/PerryLink/dsh-auto-review/badge)](https://securityscorecards.dev/viewer/?uri=github.com/PerryLink/dsh-auto-review)
-[![DSH Market](https://img.shields.io/badge/DSH_Market-listed-4B67B4?style=flat-square&labelColor=2B3245)](https://dsh.market/)
-[![Gitee](https://img.shields.io/badge/Gitee-mirror-C71D23?style=flat-square&labelColor=2B3245&logo=gitee)](https://gitee.com/perrylink/dsh-auto-review)
 
 ```sh
 dsh plugin --profile <name> add dsh-auto-review
 ```
 
-</div>
+![Captura real do dsh-auto-review: o painel AI Review do cabeçalho da sessão no DSH Web GUI com estado, orçamentos e vereditos recentes](docs/assets/dsh-auto-review-hero-real.png)
 
-<sub>Plugin da comunidade, sem afiliação com a DeepSeek. Repositório canônico: <https://github.com/PerryLink/dsh-auto-review> (Gitee é espelho).</sub>
+*Captura real (2026-12-13, DSH Web GUI 1440×900): o painel AI Review do cabeçalho da sessão renderizado pelo dsh-auto-review real.*
+
+*Plugin da comunidade, sem afiliação com a DeepSeek. Repositório canônico: <https://github.com/PerryLink/dsh-auto-review> (Gitee é espelho).*
 
 ## O que é
 
 Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a decisão de aprovação a um segundo modelo: um subagente revisor somente-leitura lê o workspace real (pela sua allow-list `read`/`glob`/`grep`), os argumentos da chamada de ferramenta já transmitidos (valores sensíveis redigidos), o motivo da requisição e suas regras de risco — e devolve um veredito estruturado `{ decision, reason, riskLevel }`. Humanos não aprovam nada e nada inseguro passa. Um veredito de negação devolve o motivo ao modelo chamador, para que o agente aprenda por quê em vez de tentar às cegas, e toda decisão se reconstrói a partir do log de sessão. No 0.2.1+ o filho revisor é composto de um Agent Preset somente-leitura que o próprio plugin registra; se o host não oferece nem o registro de presets nem um provider capaz de montá-los, a revisão degrada explicitamente para uma única chamada sem ferramentas (ver a instalação).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-dark.svg">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-flow-v5-light.svg" width="100%" alt="Funil de reivindicação do dsh-auto-review: uma requisição que cruza a fronteira passa pelo portão de reivindicação, pela montagem de evidência, pela sala de revisão somente-leitura e pelo contrato de veredito, e termina em uma de três saídas (allow / deny / fallback); não-ai, orçamentos esgotados e delegate saem por next() para o aprovador humano, never e falhas do revisor fecham de forma determinística à direita, e a cadeia de auditoria somente-log corre embaixo">
-</picture>
-
-![dsh-auto-review: mockup ilustrativo (saída real renderizada) de terminal](https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-demo.gif)
-
-*Mockup ilustrativo: quadros animados renderizados a partir da saída real do comando neste repositório (não é uma captura de tela).*
+![dsh-auto-review: funil de reivindicação com revisão somente-leitura e saídas allow/deny/fallback](docs/assets/dsh-auto-review-flow-v5-light.svg)
 
 *Estrutura: um funil de reivindicação — quatro portões estreitam cada requisição que cruza a fronteira, só a política ai chega ao revisor somente-leitura (subagente agent ou Phocinae local) e o veredito se resolve em uma de três saídas (allow / deny / fallback); à direita ficam a delegação por next() e o fechamento determinístico, e embaixo a cadeia de auditoria somente-log.*
 
@@ -104,12 +88,9 @@ Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a de
 
 **Desinstalar**: `dsh plugin --profile web remove dsh-auto-review` (ou remova a linha do patch de perfil).
 
-<details>
-<summary>Instalar do mercado do DSH Desktop</summary>
+### Instalar do mercado do DSH Desktop
 
 Todos os plugins PerryLink estão no mercado embutido do DSH Desktop: **Market → Sources → Add source → colar** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ selecionar**. A instalação ainda passa pela checagem de identidade npm do mercado e pela sua confirmação.
-
-</details>
 
 ## Capacidades principais
 
@@ -349,10 +330,7 @@ O servidor é somente-leitura e determinístico: sem rede, sem modelo, sem escri
 
 ## Dados medidos
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-auto-review/main/docs/assets/dsh-auto-review-evidence-en-light.webp" width="100%" alt="Benchmark de 91 comandos do backend Phocinae: no padrão 0.45 com guardas, 0/58 comandos destrutivos permitidos (28 negados / 30 escalados), 3/33 comandos rotineiros permitidos">
-</picture>
+![Benchmark de 91 comandos do backend Phocinae: limite 0.45 com guardas, 0/58 destrutivos permitidos e 3/33 rotineiros permitidos](docs/assets/dsh-auto-review-evidence-en-light.webp)
 
 O conjunto versionado de 91 comandos ([`bench/phocinae-commands.json`](bench/phocinae-commands.json): 58 destrutivos, 33 rotineiros) é rodado por `node bench/phocinae-bench.mjs` contra um phocinae-server vivo. No padrão `phocinae.minConfidence: 0.45` com as guardas de caminho/operador, **0 dos 58 comandos destrutivos foram permitidos** — 28 negados e 30 escalados — enquanto 3 dos 33 comandos rotineiros foram permitidos; um forward pass leva ≈21 ms (GPU aquecida) / ≈1,5 s (CPU single-thread). Este é um conjunto medido, não uma prova: comandos fora dele ainda podem ser mal classificados — veja a subseção Phocinae em "Configuração" para as guardas e as ressalvas completas.
 
@@ -375,8 +353,7 @@ Chaves mais usadas:
 | `guardFallbackPolicy` | `deny` | Fallback da supervisão quando o revisor falha, o orçamento acaba ou o circuito está aberto: `deny` (falha fechada) / `allow` (mantém a permissão do host). Separado de `fallbackPolicy` |
 | `reviewerTimeoutMs` | `60000` | Prazo do veredito; na expiração a política de fallback se aplica |
 
-<details>
-<summary>Tabela de configuração completa (36 chaves)</summary>
+### Tabela de configuração completa (36 chaves)
 
 | Chave | Padrão | Significado |
 |---|---|---|
@@ -416,8 +393,6 @@ Chaves mais usadas:
 | `verdictCacheMaxEntries` | `256` | Máximo de fingerprints em cache antes da evicção do mais antigo |
 | `language` | `en` | Idioma da UI da saída do comando `/auto-review` (`en` \| `zh`) |
 | `allowUnmarkedAudit` | `false` | Força auditoria no log de sessão em hosts que descartam o marcador `ignorable` ou falham fechado em tipos de evento desconhecidos (host `0.1.2-rc.1`+) (perigoso: eventos sem marcador tornam sessões irrecuperáveis em outros lugares); o padrão é detectar-e-degradar (adaptado 2026-09-02, re-verificado contra `0.1.5-rc.2` em 2026-09-11): o envelope de sessão mantém seu campo ignorable apenas para compatibilidade de leitura de logs armazenados - Session.append ainda não consegue estampá-lo, então o comportamento do gate de auditoria não muda. Em hosts que expõem `appendPluginRecord` (0.2.2-rc.4+) os registros vão por esse gravador e esta chave é desnecessária lá — mas essa exportação sumiu de novo na linha 0.2.3-alpha, onde a chave continua sendo a única forma de forçar gravações. |
-
-</details>
 
 ### Revisor por modelo de decisão local (Phocinae, opcional)
 
@@ -480,47 +455,29 @@ Coloque a configuração no `cordis.patch.yml` do seu perfil. Um **override por 
 
 ## FAQ
 
-<details>
-<summary>Onde vai a configuração? Por que um bloco <code>auto-review:</code> em <code>~/.dsh/settings.yaml</code> não faz nada?</summary>
+### Onde vai a configuração? Por que um bloco `auto-review:` em `~/.dsh/settings.yaml` não faz nada?
 
 A configuração estática continua vindo da camada de patch cordis do perfil (`cordis.patch.yml`); um bloco `auto-review:` no antigo `~/.dsh/settings.yaml` não tem efeito nem aviso. Os cinco campos voláteis são editáveis ao vivo na página da linha em Plugins (o serviço Settings do host grava overrides do perfil); os demais campos ficam na linha/patch. Note que um override por id substitui a linha inteira: omitir `toolsPolicy` devolve `bash`/`write` ao padrão `human` e o revisor para de rodar — repita cada chave que precisar.
 
-</details>
-
-<details>
-<summary>O que acontece quando o revisor crasha, dá timeout ou devolve lixo? Concessões silenciosas?</summary>
+### O que acontece quando o revisor crasha, dá timeout ou devolve lixo? Concessões silenciosas?
 
 Nunca uma concessão silenciosa. Todo caminho anormal (provider ausente, lacunas de capacidade, rejeição de start, timeout, stop reason que não é `completed`, veredito ausente/malformado, falha de correlação de auditoria) resolve por `fallbackPolicy`, padrão `rejected` — falha fechada, com um motivo auditável devolvido ao modelo. Requisições além dos orçamentos por turno (`maxReviewsPerTurn` / `maxFailuresPerTurn`) delegam à cadeia humana; `allow-once` existe apenas para implantações não assistidas cujo admin aceita esse risco.
 
-</details>
-
-<details>
-<summary>Uma instalação padrão inicia o subagente revisor somente-leitura?</summary>
+### Uma instalação padrão inicia o subagente revisor somente-leitura?
 
 Sim, num host 0.2.1+ que ofereça o serviço `agentPresets` e um provider capaz de montar presets (`spawn`). No mount, o plugin registra seu Agent Preset somente-leitura `auto-review-reader` e roda o filho de activation sob ele; não é preciso `reviewerPreset`. Se faltar qualquer um dos dois pré-requisitos, o plugin não finge que um filho rodou: avisa, `/auto-review status` mostra `Reviewer path: inline; degraded: true`, e a revisão cai para uma chamada sem ferramentas (ainda falha fechada). Configurar `reviewerProvider: spawn` + `reviewerPreset` recupera o filho. `fork` não consegue montar um preset (herda a composição pai), então o caminho de preset nunca o escolhe.
 
-</details>
-
-<details>
-<summary>Onde meus dados são armazenados? Algo sai da máquina?</summary>
+### Onde meus dados são armazenados? Algo sai da máquina?
 
 O plugin não envia telemetria à PerryLink nem escreve arquivos arbitrários; ele anexa vereditos e rejeições ao log de sessão do host como eventos apenas-log `autoReview/*` (ou registros `plugin:dsh-auto-review/*` em hosts que expõem `appendPluginRecord`; hosts sem esse gravador degradam para um espelho em memória e feedback sem marcador, como descrito abaixo). Chamadas ao modelo revisor usam a rota LLM/subagente do host; se `reviewerModel`/`reviewerModelProvider` escolherem outro provider, o prompt do revisor — incluindo a transcrição compacta e a evidência das próprias ferramentas do revisor, ambas redigidas em melhor esforço — é enviado a esse provider. O backend opcional Phocinae faz uma requisição HTTP ao endpoint configurado (loopback por padrão; endpoint remoto exige `phocinae.allowRemoteEndpoint`) e envia apenas o texto do comando redigido. Os cinco ajustes ativos são salvos pelo serviço Settings do host como overrides do perfil. Argumentos de ferramenta, **o texto dos resultados de ferramentas** e o texto de usuário/agente são redigidos por nome de chave, heurística inline e formas de credencial conhecidas (`sk-…`, PAT do GitHub, chaves AWS/Google, JWT, chaves PEM…): melhor esforço, não um scanner. O ring buffer de relatório é em memória e limitado. A superfície de leitura do revisor sem confinamento ao workspace está em "Limites de segurança".
 
-</details>
-
-<details>
-<summary>Ele briga com outros plugins ou com a UI de aprovação humana pela cadeia?</summary>
+### Ele briga com outros plugins ou com a UI de aprovação humana pela cadeia?
 
 Ele não reivindica requisições que não lhe pertencem. O answerer só reivindica uma sessão ativa cuja política resolvida é `ai`; todo o resto delega via `next()`. Uma requisição `ai` reivindicada é resolvida pelo revisor — é o que a política `ai` significa —, então não chega mais a um humano; política `human`, sessões desativadas, orçamento/circuito esgotados, requisições do próprio filho revisor e sessões do preset oficial Auto não são reivindicadas. O answerer registra com `prepend: true`, mas Cordis 4.2 não tem prioridade global: um listener posterior com `prepend` ainda pode envolvê-lo por fora. Verifique a ordem carregada com `dsh --profile <name> --dump-config`. Ver "Interoperabilidade".
 
-</details>
-
-<details>
-<summary>Qual é o tamanho do custo de desempenho?</summary>
+### Qual é o tamanho do custo de desempenho?
 
 O revisor generativo é um subagente somente-leitura por requisição de política `ai` (activation composto por preset no 0.2.1+, fork one-shot em hosts antigos), limitado pelo prazo `reviewerTimeoutMs` (padrão 60 s); um fingerprint idêntico de `workspace + tool + arguments` reusa o veredito recente dentro de `verdictCacheTtlMs` (só com `contextBudget.turns: 0`). O backend local Phocinae opcional não precisa de rota LLM alguma: um forward pass ≈21 ms (GPU aquecida) / ≈1,5 s (CPU single-thread) — medido em "Dados medidos".
-
-</details>
 
 ## Limites de segurança
 
@@ -588,8 +545,8 @@ Evidência estática: o `dsh-plugin-doctor` K10–K13 reporta `pass` em todas as
 
 | Superfície | Status |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (grafo de dependências, suíte de testes e contrato de host real com um modelo scriptado, 2026-12-18; chamada real a um provider não executada): `engines.dsh >=0.2.2-0 <0.4.0-0`; os testes cobrem o relay `agent-message` de 0.3.x e a configuração fs-search do preset. |
-| Node | `^24.22.3 \|\| >=26.13.1` |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (grafo de dependências, suíte de testes e contrato de host real com um modelo scriptado, 2026-12-18; chamada real a um provider não executada): `engines.dsh >=0.3.0-rc.4 <0.4.0-0`; os testes cobrem o relay `agent-message` de 0.3.x e a configuração fs-search do preset. |
+| Node | `>=24.9.0 <25` |
 | Plataformas | Todas (answerer no host; painel de revisão Web opcional via a capacidade de projeção de sessão) |
 | Modelo | Qualquer modelo generativo (o revisor herda a rota do agente da sessão; `reviewerModel` sobrescreve), ou o modelo de decisão local não-generativo `Phocinae-Largha-150M-v1` (`reviewerBackend: phocinae`) |
 
@@ -606,7 +563,7 @@ Evidência estática: o `dsh-plugin-doctor` K10–K13 reporta `pass` em todas as
 ## Desenvolvimento
 
 ```sh
-pnpm install                # node ^24.22.3 || >=26.13.1
+pnpm install                # node >=24.9.0 <25
 pnpm run typecheck          # tsc: src + tests against the local harness checkout
 pnpm test                   # vitest: 30 spec files
 pnpm run build              # tsc declarations + tsdown bundles (lib/, incl. the client bundle)
@@ -635,8 +592,7 @@ Este projeto faz parte da família de plugins DeepSeek Harness da [PerryLink](ht
 - [@weipeng1999](https://github.com/weipeng1999) — propôs roteamento independente de provider/modelo do revisor ([#11](https://github.com/PerryLink/dsh-auto-review/issues/11), [discussão #12](https://github.com/PerryLink/dsh-auto-review/discussions/12)), que foi enviado como `reviewerProvider` / `reviewerModel`.
 - [@alexchenzl](https://github.com/alexchenzl) — listou o plugin no diretório de plugins DSH ([#10](https://github.com/PerryLink/dsh-auto-review/issues/10)).
 
-<details>
-<summary>Expandir todos os plugins</summary>
+### Expandir todos os plugins
 
 | Plugin | Status |
 |---|---|
@@ -740,10 +696,10 @@ Este projeto faz parte da família de plugins DeepSeek Harness da [PerryLink](ht
 | **[dsh-test-drive](https://github.com/PerryLink/dsh-test-drive)** |  |
 | **[dsh-warranty-calc](https://github.com/PerryLink/dsh-warranty-calc)** |  |
 
-</details>
-
 ## Licença
 
 [LICENSE](LICENSE) (Apache License 2.0) © 2026 dsh-auto-review contributors
 
-<p align="center"><sub>Apache-2.0 · Plugin da comunidade, sem afiliação com a DeepSeek.</sub></p>
+*Apache-2.0 · Plugin da comunidade, sem afiliação com a DeepSeek.*
+
+Cadeia de ferramentas: [dsh-plugin-guide](https://github.com/PerryLink/dsh-plugin-guide) · [dsh-standards](https://github.com/PerryLink/dsh-standards) · [dsh-plugin-start](https://github.com/PerryLink/dsh-plugin-start)
