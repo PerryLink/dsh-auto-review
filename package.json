@@ -59,7 +59,6 @@
     "bin",
     "eval",
     "fixtures",
-    "bench",
     "cordis.patch.yml",
     "CHANGELOG.md",
     "README.md",
