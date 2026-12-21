@@ -94,6 +94,19 @@ describe('real Loader composition', () => {
     expect(summary.outcome).toBe('rejected')
   }, 60_000)
 
+  it('applies unattended mode from the built artifact and never delegates a default-human request', () => {
+    const configPath = join(temporaryRoot, 'unattended.yml')
+    writeFileSync(configPath, configFor(pathToFileURL(builtEntry).href, ['unattended: true']))
+    const evidence = run(process.execPath, [runner, configPath, 'answerer'], repositoryRoot)
+    expect(evidence.status, `stdout:\n${evidence.stdout}\nstderr:\n${evidence.stderr}`).toBe(0)
+    const marker = evidence.stdout.match(/DSH_LOADER_RESULT (.+)$/mu)
+    const summary = JSON.parse(marker![1]!) as { command: string; outcome: string }
+    // The runner's downstream returns allowed-once. Only the answerer's
+    // unattended no-delegation path can turn this default-human request into
+    // the fail-closed rejection the review failure produces.
+    expect(summary.outcome).toBe('rejected')
+  }, 60_000)
+
   it('rejects a non-policy toolsPolicy value through the Loader schema', () => {
     const configPath = join(temporaryRoot, 'invalid-policy.yml')
     writeFileSync(configPath, configFor(pathToFileURL(builtEntry).href, ['toolsPolicy:', '  default: bogus']))

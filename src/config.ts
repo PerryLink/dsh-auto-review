@@ -145,7 +145,8 @@ export type RiskRuleField = 'reason' | 'toolName' | 'arguments'
  *
  * - `'rejected'` — fail closed; the request is denied (the default).
  * - `'delegate'` — the request is passed down the answerer chain (a human
- *   answerer, when one is composed).
+ *   answerer, when one is composed). In `unattended` mode this is coerced to
+ *   `'rejected'`; `'allow-once'` remains the explicit non-human grant.
  * - `'allow-once'` — the request is granted once. Deliberately dangerous:
  *   the grant is unconditional, not "readonly" in any enforced sense; it
  *   exists for unattended deployments whose admin accepts that risk. Renamed
@@ -164,6 +165,8 @@ export type FallbackPolicy = 'rejected' | 'delegate' | 'allow-once'
  *   (decision/reason/risk level, no `outcome` — the downstream answerer owns
  *   the decision, exactly like a `delegate` fallback), and no deny-reason
  *   feedback is injected: the human decision governs.
+ *   In `unattended` mode a deny is always final: `'ask'` behaves like
+ *   `'reject'` and the verdict carries `outcome: 'rejected'`.
  *
  * Only a deny verdict is affected. Reviewer failures keep resolving through
  * {@link FallbackPolicy}, and the risk-policy override of an allow is
@@ -203,7 +206,10 @@ export interface ContextBudgetConfig {
  */
 export const DEFAULT_CONTEXT_TURNS = 2
 
-/** What a tripped rejection circuit breaker does to later ai-policy requests in the turn. */
+/**
+ * What a tripped rejection circuit breaker does to later ai-policy requests in the turn.
+ * In `unattended` mode `'delegate'` is recorded and acted on as `'reject'`.
+ */
 export type CircuitAction = 'delegate' | 'reject' | 'abort-turn'
 
 /**
@@ -231,7 +237,7 @@ export interface CircuitBreakerConfig {
 export interface RiskPolicyConfig {
   /** The highest risk level an allow verdict may settle with (default `medium`). */
   readonly maxAutoAllow: RiskLevel
-  /** What happens to an allow verdict above the cap. */
+  /** What happens to an allow verdict above the cap; `unattended` treats `delegate` as `deny`. */
   readonly onHighRisk: 'delegate' | 'deny'
 }
 
@@ -344,6 +350,27 @@ export interface Config {
    */
   guardAutoAllowed?: boolean
   /**
+   * Opt-in unattended approval mode. When true, this answerer never delegates
+   * an approval request to the downstream (human) chain:
+   *
+   * - every non-`never` request is reviewed by the AI, including tools whose
+   *   policy resolves to `human`;
+   * - every would-be delegation branch settles locally: a reviewer failure or
+   *   exhausted per-turn budget uses {@link fallbackPolicy} with `delegate`
+   *   coerced to `rejected` (`allow-once` stays an explicit fail-open choice),
+   *   a `denyPolicy: 'ask'` deny becomes final, a high-risk allow follows
+   *   `riskPolicy.onHighRisk` with `delegate` treated as `deny`, and a
+   *   `circuitBreaker.action: 'delegate'` becomes an effective `reject`;
+   * - official-Auto escalations, a reviewer child's own asks, and requests in
+   *   a session with auto-review switched off are rejected without a review;
+   *   `never` remains a deterministic denial.
+   *
+   * This only governs approval requests that reach this answerer. Other
+   * human-interaction seams, including `ask_user_question`, are untouched.
+   * Default `false`: all existing delegation and fallback semantics apply.
+   */
+  unattended?: boolean
+  /**
    * Whether the reviewer child's read-only tools (`read`, `glob`, `grep`) may
    * inspect paths outside the session workspace `cwd` (resolved through
    * `realpath` to block symlink escapes). Default `false` (confined to `cwd`).
@@ -359,15 +386,17 @@ export interface Config {
   /**
    * What a valid reviewer `deny` verdict settles with (see {@link DenyPolicy}).
    * Default `'reject'`: the deny is final and the request is rejected.
+   * `unattended` treats `'ask'` as `'reject'`.
    */
   denyPolicy?: DenyPolicy
-  /** Maximum real AI verdicts per open turn; further requests delegate to humans. */
+  /** Maximum real AI verdicts per open turn; further requests delegate unless `unattended` is on. */
   maxReviewsPerTurn?: number
   /**
    * Maximum reviewer failures (timeout/unavailable/schema — not user
    * cancellations) per open turn; beyond it, further requests delegate
    * instead of paying another full timeout. Defaults to
-   * {@link maxReviewsPerTurn}.
+   * {@link maxReviewsPerTurn}. Under `unattended`, exhaustion settles through
+   * `fallbackPolicy` without calling `next()`.
    */
   maxFailuresPerTurn?: number
   /** Cap applied to reviewer reasons, the request reason, and the redacted argument preview before they enter prompts or logs. */
@@ -444,6 +473,8 @@ export interface ResolvedConfig {
   readonly fallbackPolicy: FallbackPolicy
   /** Whether the pre-execute veto-only supervision layer is enabled. */
   readonly guardAutoAllowed: boolean
+  /** Whether this answerer refuses to delegate every approval request to the human chain. */
+  readonly unattended: boolean
   /** Whether reviewer children may read outside the session workspace `cwd`. */
   readonly allowExternalRead: boolean
   /** The supervision failure/budget fallback. */
@@ -534,6 +565,7 @@ export const Config = z.object({
   reviewerTools: z.array(z.string()).default(['read', 'glob', 'grep']),
   fallbackPolicy: FALLBACK.default('rejected'),
   guardAutoAllowed: z.boolean().default(false),
+  unattended: z.boolean().default(false),
   allowExternalRead: z.boolean().default(false),
   guardFallbackPolicy: z.union(['deny', 'allow'] as const).default('deny'),
   denyPolicy: DENY.default('reject'),
@@ -577,6 +609,7 @@ export const Config = z.object({
  * @returns true when at least one policy is `ai`.
  */
 export function hasAiPolicy(config: ResolvedConfig): boolean {
+  if (config.unattended) return true
   if (config.toolsPolicy.default === 'ai') return true
   if (Object.values(config.toolsPolicy.overrides).includes('ai')) return true
   return config.riskRules.some(rule => rule.policy === 'ai')
@@ -710,6 +743,9 @@ export function resolveConfig(config: ConfigInput = {}): ResolvedConfig {
   if (config.allowUnmarkedAudit !== undefined && typeof config.allowUnmarkedAudit !== 'boolean') {
     throw new TypeError(`allowUnmarkedAudit must be a boolean, got ${String(config.allowUnmarkedAudit)}`)
   }
+  if (config.unattended !== undefined && typeof config.unattended !== 'boolean') {
+    throw new TypeError(`unattended must be a boolean, got ${String(config.unattended)}`)
+  }
   const rawDenyPolicy: unknown = config.denyPolicy
   if (rawDenyPolicy !== undefined && rawDenyPolicy !== 'reject' && rawDenyPolicy !== 'ask') {
     throw new TypeError(`denyPolicy must be one of "reject", "ask", got ${JSON.stringify(rawDenyPolicy)}`)
@@ -773,6 +809,7 @@ export function resolveConfig(config: ConfigInput = {}): ResolvedConfig {
     reviewerTools,
     fallbackPolicy: config.fallbackPolicy ?? 'rejected',
     guardAutoAllowed: config.guardAutoAllowed ?? false,
+    unattended: config.unattended ?? false,
     allowExternalRead: config.allowExternalRead ?? false,
     guardFallbackPolicy: config.guardFallbackPolicy ?? 'deny',
     denyPolicy: config.denyPolicy ?? 'reject',

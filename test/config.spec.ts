@@ -22,6 +22,7 @@ describe('config resolution', () => {
       reviewerTools: ['read', 'glob', 'grep'],
       fallbackPolicy: 'rejected',
       denyPolicy: 'reject',
+      unattended: false,
       maxReviewsPerTurn: 10,
       maxFailuresPerTurn: 10,
       reasonMaxChars: 2000,
@@ -122,6 +123,15 @@ describe('config resolution', () => {
     expect(() => resolveConfig({ denyPolicy: 'escalate' as never })).toThrow(/denyPolicy/u)
   })
 
+  it('defaults unattended mode off and validates the opt-in boolean', () => {
+    expect(resolveConfig().unattended).toBe(false)
+    expect(ConfigSchema({}).unattended).toBe(false)
+    expect(resolveConfig({ unattended: true }).unattended).toBe(true)
+    expect(ConfigSchema({ unattended: true }).unattended).toBe(true)
+    expect(() => resolveConfig({ unattended: 'yes' as never })).toThrow(/unattended/u)
+    expect(() => ConfigSchema({ unattended: 'yes' } as never)).toThrow()
+  })
+
   it('defaults the Phase B tunables conservatively', () => {
     const resolved = resolveConfig()
     expect(resolved.denyGuidance).toContain('Do not attempt')
@@ -161,6 +171,7 @@ describe('config resolution', () => {
     expect(hasAiPolicy(resolveConfig({ toolsPolicy: { overrides: { bash: 'ai' } } }))).toBe(true)
     expect(hasAiPolicy(resolveConfig({ riskRules: [{ pattern: 'rm', policy: 'ai' }] }))).toBe(true)
     expect(hasAiPolicy(resolveConfig({ toolsPolicy: { overrides: { bash: 'never' } } }))).toBe(false)
+    expect(hasAiPolicy(resolveConfig({ unattended: true }))).toBe(true)
   })
 
   it('defaults the verdict cache and accepts 0 as off', () => {

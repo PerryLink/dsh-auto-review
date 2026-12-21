@@ -6,7 +6,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
 [![dshfind downloads](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
 
-**Second-model advisory review on the approval chain — fail-closed by default, auditable from session logs (not a security kernel).**
+**Second-model advisory review on the approval chain — fail-closed by default, opt-in unattended approval with no human fallback, auditable from session logs (not a security kernel).**
 
 Second-model AI approval plugin for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent (or the local Phocinae decision model) reads the evidence and returns a verdict with a reason, fail-closed by default. On `>=0.3.0-rc.4` hosts it registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and report `degraded: true` in `/auto-review status`.
 
@@ -30,7 +30,7 @@ dsh plugin --profile web add dsh-auto-review
 
 The core product of `dsh-auto-review` is the **DeepSeek Harness approval reviewer plugin** (the package also ships two optional companion CLIs: `dsh-eval` for YAML agent evaluation and `dsh-auto-review-mcp` for rule-and-cache-only standalone MCP).
 
-When an action crosses the sandbox boundary, the plugin delegates the approval decision to a second model: a read-only reviewer subagent inspects workspace evidence (via its `read`/`glob`/`grep` allow-list), already-streamed tool arguments (best-effort redacted), the request reason, and your risk rules, then returns `{ decision, reason, riskLevel }`. Deny verdicts feed their reason back to the calling model so it adapts rather than retrying blindly, and every decision reconstructs from the session log.
+When an action crosses the sandbox boundary, the plugin delegates the approval decision to a second model: a read-only reviewer subagent inspects workspace evidence (via its `read`/`glob`/`grep` allow-list), already-streamed tool arguments (best-effort redacted), the request reason, and your risk rules, then returns `{ decision, reason, riskLevel }`. The default policy keeps human fallback; `unattended: true` opts into claiming every non-`never` approval request without ever calling `next()`. Deny verdicts feed their reason back to the calling model so it adapts rather than retrying blindly, and every decision reconstructs from the session log.
 
 ![dsh-auto-review claim funnel: claim gates, read-only reviewer, verdict contract, allow/deny/fallback, next() delegation and log-only audit](docs/assets/dsh-auto-review-flow-v5-light.svg)
 
@@ -53,7 +53,7 @@ When an action crosses the sandbox boundary, the plugin delegates the approval d
 
    > **Row id migration:** the bundle row id is `dsh-auto-review` (previously `auto-review`) so it does not collide with the official Auto plugin. Update any older profile patch targeting `auto-review`; the `/auto-review` command and service name are unchanged. The optional invariant row is `dsh-auto-review-invariant`.
 
-2. **Minimal config** (the shipped patch AI-reviews `bash`, `write`, `pwsh`, and `powershell`; all other tools including `edit` delegate to humans):
+2. **Minimal config** (the shipped patch AI-reviews `bash`, `write`, `pwsh`, and `powershell`; all other tools including `edit` delegate to humans unless `unattended: true`):
 
    ```yaml
    - insert:
@@ -91,7 +91,7 @@ Every PerryLink plugin is listed in the built-in DSH Desktop market: **Market �
 
 `dsh-auto-review` puts a second model on the `approval/request` answerer chain:
 
-1. **Official seam** — claims only `ai`-policy requests and delegates everything else via `next()`; the human approval flow is never short-circuited.
+1. **Official seam** — claims only `ai`-policy requests and delegates everything else via `next()`; with `unattended: true` it claims every non-`never` approval request and never calls `next()`.
 2. **Read-only reviewer subagent** — uses the bundled `auto-review-reader` preset (`read`/`glob`/`grep` only); `maxDepth` plus the read-only surface prevents recursive delegation.
 3. **Fail closed** — timeouts, crashes, and malformed verdicts resolve through `fallbackPolicy` (default `rejected`) with auditable markers (`[auto-review]` / `[auto-review-fallback]` / `[auto-review-never]`).
 4. **Config-driven routing** — per-tool policies (`ai`/`human`/`never`), regex `riskRules`, rejection circuit breaker, risk-level policy, and one-shot `/auto-review approve` overrides.
@@ -133,7 +133,7 @@ No recent denial #2 in this session (0 recorded).
 
 | Surface | Kind | Notes |
 |---|---|---|
-| `dsh-auto-review` | bundle row / answerer | `approval/request` waterfall answerer claiming `ai` requests and delegating the rest via `next()` |
+| `dsh-auto-review` | bundle row / answerer | `approval/request` waterfall answerer claiming `ai` requests and delegating the rest via `next()` unless `unattended: true` |
 | `/auto-review` | command | `on\|off\|status\|approve [n]` — durable session override, budgets, and stats |
 | deny-reason injection | listener | `tools/post-execute` — feeds verdict / fallback / `never` reasons back to denied tool results |
 | `tools/pre-execute` | listener (opt-in) | Preventive supervision (`guardAutoAllowed`) veto-reviewing base-allowed calls |
@@ -174,16 +174,23 @@ Most-used keys:
 |---|---|---|
 | `toolsPolicy.default` | `human` | Policy for unlisted tools (delegate to the human answerer) |
 | `toolsPolicy.overrides` | `{}` | Per-tool policy: `ai` / `human` / `never` |
+| `unattended` | `false` | Opt-in no-human approval mode: every non-`never` request is reviewed and no path calls `next()` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` matched before the tool table (`reason` / `toolName` / `arguments`) |
 | `reviewerModel` | *(inherit)* | Reviewer model id; unset inherits the session agent's route |
 | `reviewerBackend` | `agent` | Reviewer engine: `agent` (generative) or `phocinae` (local non-generative decision service) |
 | `phocinae.minConfidence` | `0.45` | Calibrated-confidence floor for `allow`; unsure allows resolve through `fallbackPolicy` |
-| `fallbackPolicy` | `rejected` | Reviewer failure policy: `rejected` (fail closed) / `delegate` / `allow-once` |
+| `fallbackPolicy` | `rejected` | Reviewer failure policy: `rejected` (fail closed) / `delegate` / `allow-once`; `unattended` coerces `delegate` to `rejected` |
 | `guardAutoAllowed` | `false` | Opt-in pre-execute supervision veto-reviewing base-allowed calls; never loosens `ask`/`deny` |
 | `guardFallbackPolicy` | `deny` | Supervision fallback on failure/circuit trip: `deny` / `allow` |
 | `reviewerTimeoutMs` | `60000` | Verdict deadline in ms; expiry triggers `fallbackPolicy` |
 
-See [`docs/configuration.md`](docs/configuration.md) for the **full 36-key schema**, **local Phocinae setup & guards**, and config override examples.
+### Unattended approval mode (`unattended: true`)
+
+Default `false` preserves every existing human fallback. When enabled, every approval request that reaches this answerer is settled without the downstream human chain: `human` defaults, overrides, and risk rules are reviewed by the AI; reviewer failure and per-turn budget exhaustion use `fallbackPolicy` with `delegate` coerced to `rejected` (`allow-once` remains an explicit choice); `denyPolicy: 'ask'` and `riskPolicy.onHighRisk: 'delegate'` become final denials; a configured circuit `delegate` is recorded and enforced as `reject`. Official-Auto escalations, reviewer-child asks, and sessions with auto-review off reject without review. `never` and the separate `ask_user_question` / `user-questions/request` flow are unchanged.
+
+This governs only requests delivered to this answerer: a later `prepend` listener can still wrap outside it and prompt a human first. `/auto-review status` reports the mode.
+
+See [`docs/configuration.md`](docs/configuration.md) for the **full 37-key schema**, **local Phocinae setup & guards**, and config override examples.
 
 ## dsh-eval — agent evaluation engine
 
@@ -201,7 +208,7 @@ Static config comes from the profile's `cordis.patch.yml` (`~/.dsh/settings.yaml
 
 ### Does a reviewer crash, timeout, or malformed verdict ever silently allow?
 
-No. Every abnormal path resolves through `fallbackPolicy` (default `rejected`) with an auditable reason fed back to the model; requests beyond per-turn budgets (`maxReviewsPerTurn` / `maxFailuresPerTurn`) delegate to the human chain.
+No. Every abnormal path resolves through `fallbackPolicy` (default `rejected`) with an auditable reason fed back to the model. Without `unattended`, requests beyond per-turn budgets (`maxReviewsPerTurn` / `maxFailuresPerTurn`) delegate to the human chain; with `unattended: true` they settle locally through `fallbackPolicy` (`delegate` is coerced to `rejected`).
 
 ### Where is my data stored and does anything leave the machine?
 
@@ -212,7 +219,7 @@ Zero telemetry is sent to PerryLink and the plugin writes no arbitrary files. Ve
 - **Advisory model, not a security kernel**: keep `human` or `never` rules for irreversible operations.
 - **Unconfined read surface**: DSH's `tool-fs` does not confine `read`/`glob`/`grep` to the workspace root, so the reviewer can read outside it; do not AI-review roots whose files cannot be shown to the reviewer model.
 - **Best-effort isolation & redaction**: the `agent/pre-step` allow-list drops workspace instruction files (`AGENTS.md`/`CLAUDE.md`) and third-party context injectors, though the host's own runtime-context snapshot is re-admitted after the seam; argument and tool-result redaction uses key names, inline heuristics, and common credential shapes, and is not a secret scanner.
-- **One-way `never` & circuit breaker**: `never` rules reject before the human chain; repeated denials trip `circuitBreaker` (`delegate` / `reject` / `abort-turn`).
+- **One-way `never` & circuit breaker**: `never` rules reject before the human chain; repeated denials trip `circuitBreaker` (`delegate` / `reject` / `abort-turn`). In `unattended` mode a configured `delegate` is recorded and enforced as `reject`.
 - **Veto-only supervision**: `guardAutoAllowed: true` only tightens host-allowed calls and never loosens `ask`/`deny`/`cancel`.
 
 ## Permissions & data
@@ -237,13 +244,13 @@ Zero telemetry is sent to PerryLink and the plugin writes no arbitrary files. Ve
 
 Verified against **DSH `0.3.0-rc.4`** (dependency graph, test suite, and scripted-model real-host contract test; live-provider call not exercised) and the surveyed high-star plugin set: no tool-name collision, no service-key collision (`autoReviewRuntime` only), documented public slots only, no HTTP routes, and no global mutations. Static check: `dsh-plugin-doctor` K10–K13 all `pass`.
 
-All shared listeners delegate via `next()` so no listener starves another:
+All shared listeners delegate via `next()` unless `unattended: true` makes the approval answerer settle every request locally, so no listener starves another:
 
 - `agent/pre-step` — coexists with `dsh-routing-suite`, `modlens`, `dsh-purge`, `dsh-agent-teams`, `dsh-context`; filters only the reviewer child's own steps by message source.
 - `approval/request` — official approval chain; a later `prepend` human answerer can still run ahead of this plugin.
 - `tools/pre-execute` — opt-in supervision returning every base `ask`/`deny`/`cancel` unchanged.
 - `tools/post-execute` — coexists with `cc-safety-net`; appends verdict reasons only to results denied by this plugin.
-- **Official Auto preset**: defers automatically when `permissionPresets.current(session) === 'auto'`, avoiding competition with the official `auto-review` row.
+- **Official Auto preset**: defers automatically when `permissionPresets.current(session) === 'auto'`, avoiding competition with the official `auto-review` row. In `unattended` mode an approval ask escalated by official Auto is rejected without re-review.
 
 ### Trust Suite
 

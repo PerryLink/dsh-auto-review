@@ -1,6 +1,8 @@
 /**
  * Runtime of `dsh-auto-review`: the `approval/request` answerer (claim when
- * the session and tool policy say `ai`, otherwise strictly `next()`), the
+ * the session and tool policy say `ai`, otherwise strictly `next()`; with
+ * `unattended: true` every non-`never` request is claimed and no path calls
+ * `next()`), the
  * reviewer verdict handling with fail-closed fallback, the risk-policy
  * escalation, the deny-policy escalation to the human chain, the rejection
  * circuit breaker, the deny-reason injection into the denied tool result, and
@@ -348,6 +350,20 @@ function policyFor(config: ResolvedConfig, request: ApprovalRequest, argumentsTe
   const override = config.toolsPolicy.overrides[request.toolName]
   if (override !== undefined) return { policy: override, source: `toolsPolicy.overrides.${request.toolName}` }
   return { policy: config.toolsPolicy.default, source: 'toolsPolicy.default' }
+}
+
+/**
+ * Resolve the policy the approval answerer should act on. In unattended mode
+ * every `human` result becomes an AI review; `never` still wins.
+ * @param config - the resolved config.
+ * @param request - the pending approval request.
+ * @param argumentsText - the sanitized call-arguments JSON, when available.
+ * @returns the effective answerer policy and its provenance.
+ */
+function answererPolicyFor(config: ResolvedConfig, request: ApprovalRequest, argumentsText: string | undefined): ResolvedPolicy {
+  const resolved = policyFor(config, request, argumentsText)
+  if (!config.unattended || resolved.policy !== 'human') return resolved
+  return { policy: 'ai', source: `${resolved.source} (unattended)` }
 }
 
 /**
@@ -816,12 +832,14 @@ export class AutoReviewRuntime {
   }
 
   /**
-   * The `approval/request` answerer. Claims a request ONLY when auto-review
-   * is enabled for the session AND the policy for this tool/reason is `ai`
-   * AND both per-turn budgets remain AND the rejection circuit breaker is
-   * not tripped; everything else delegates via `next()` (or deterministically
-   * rejects for `never`). The reviewer's own asks are always delegated
-   * (anti-recursion).
+   * The `approval/request` answerer. Claims a request when auto-review is
+   * enabled for the session AND the policy for this tool/reason is `ai` AND
+   * both per-turn budgets remain AND the rejection circuit breaker is not
+   * tripped; everything else delegates via `next()` (or deterministically
+   * rejects for `never`). In `unattended` mode `human` becomes `ai`, every
+   * would-be delegation branch settles locally, and disabled sessions,
+   * official-Auto asks and the reviewer's own asks are rejected instead of
+   * delegated (anti-recursion).
    * @param request - the pending decision.
    * @param next - the downstream answerer chain.
    * @returns the closed approval outcome.
@@ -1140,12 +1158,19 @@ export class AutoReviewRuntime {
   }
 
   private async answerCore(request: ApprovalRequest, next: () => Promise<ApprovalOutcome>, receipt?: ReviewReceipt): Promise<ApprovalOutcome> {
+    const unattended = this.config.unattended
+    // In unattended mode `downstream` is a fail-closed sentinel, never the
+    // caller's human chain. The explicit branches below must not reach it;
+    // it exists so a future delegation branch cannot silently reopen the
+    // human fallback this mode promises to close.
+    const downstream = unattended ? this.unattendedDownstream(request) : next
     // Anti-recursion: a reviewer child's own approval asks go to the human chain.
     if (this.reviewerSessions.has(request.agent.id)) {
       if (receipt !== undefined) {
-        receipt.reason = 'reviewer-recursion'
+        receipt.reason = unattended ? 'unattended-reviewer-recursion' : 'reviewer-recursion'
+        if (unattended) receipt.category = 'policy'
       }
-      return next()
+      return unattended ? 'rejected' : downstream()
     }
     const session = request.agent.session
     const memory = this.memoryFor(session)
@@ -1153,9 +1178,10 @@ export class AutoReviewRuntime {
     const enabled = effectiveAutoReviewState(events) ?? memory.enabledOverride ?? this.config.enableByDefault
     if (!enabled) {
       if (receipt !== undefined) {
-        receipt.reason = 'session-disabled'
+        receipt.reason = unattended ? 'unattended-session-disabled' : 'session-disabled'
+        if (unattended) receipt.category = 'policy'
       }
-      return next()
+      return unattended ? 'rejected' : downstream()
     }
     // The official Auto permission preset already reviewed this call before
     // surfacing its denial as an approval ask. Claiming that ask would let
@@ -1164,15 +1190,16 @@ export class AutoReviewRuntime {
     // decision. The service is optional on host lines that have no Auto preset.
     if (this.isAutoPermissionPreset(session)) {
       if (receipt !== undefined) {
-        receipt.reason = 'auto-preset'
+        receipt.reason = unattended ? 'unattended-auto-preset' : 'auto-preset'
+        if (unattended) receipt.category = 'policy'
       }
-      return next()
+      return unattended ? 'rejected' : downstream()
     }
     const needsArguments = this.config.riskRules.some(rule => rule.field === 'arguments')
     const argumentsText = needsArguments && request.callId !== undefined
       ? sanitizedArgumentsText(events, request.callId)
       : undefined
-    const { policy, source } = policyFor(this.config, request, argumentsText)
+    const { policy, source } = answererPolicyFor(this.config, request, argumentsText)
     if (policy === 'never') {
       return this.neverReject(request, source, receipt, events)
     }
@@ -1180,22 +1207,35 @@ export class AutoReviewRuntime {
       if (receipt !== undefined) {
         receipt.reason = 'human-policy'
       }
-      return next()
+      return downstream()
     }
+    const approvalId = correlateApprovalId(events, request.toolName, request.callId)
     // Separate budgets: real AI verdicts vs reviewer failures. A broken
     // reviewer burns the failure budget (then delegates) without eating the
     // AI-decision budget, and vice versa.
     if (this.verdictsInOpenTurn(session, memory, events) >= this.config.maxReviewsPerTurn) {
+      if (unattended) {
+        return this.finish(request, approvalId, {
+          fallback: 'unavailable',
+          error: `auto-review review budget exhausted (${this.config.maxReviewsPerTurn}/turn); unattended mode refuses to delegate`,
+        }, downstream, 0, receipt)
+      }
       if (receipt !== undefined) {
         receipt.reason = 'review-budget'
       }
-      return next()
+      return downstream()
     }
     if (this.failuresInOpenTurn(session, memory, events) >= this.config.maxFailuresPerTurn) {
+      if (unattended) {
+        return this.finish(request, approvalId, {
+          fallback: 'unavailable',
+          error: `auto-review failure budget exhausted (${this.config.maxFailuresPerTurn}/turn); unattended mode refuses to delegate`,
+        }, downstream, 0, receipt)
+      }
       if (receipt !== undefined) {
         receipt.reason = 'failure-budget'
       }
-      return next()
+      return downstream()
     }
     const circuit = this.circuitFor(session, memory, events)
     if (circuit !== undefined) {
@@ -1205,16 +1245,15 @@ export class AutoReviewRuntime {
         receipt.circuit = this.circuitSnapshot(circuit)
         receipt.circuitTriggered = false
       }
-      return this.circuitSettle(request, circuit, next)
+      return this.circuitSettle(request, circuit, downstream)
     }
-    const approvalId = correlateApprovalId(events, request.toolName, request.callId)
     if (approvalId === undefined) {
       // The audit chain cannot be completed (verdict → approval/asked); treat
       // as an internal unavailability, never as a grant.
       return this.finish(request, undefined, {
         fallback: 'unavailable',
         error: 'cannot correlate the pending approval/asked audit event',
-      }, next, 0, receipt)
+      }, downstream, 0, receipt)
     }
     const workspace = session.header.cwd ?? ''
     const argsFingerprint = this.callFingerprint(events, request.toolName, request.callId, workspace)
@@ -1226,7 +1265,19 @@ export class AutoReviewRuntime {
     const override: OverrideContext | undefined = overrideId === undefined
       ? undefined
       : { reviewId: overrideId, toolName: request.toolName }
-    return this.review(request, approvalId, next, override, receipt)
+    return this.review(request, approvalId, downstream, override, receipt)
+  }
+
+  /**
+   * Fail-closed sentinel used in place of the human chain in unattended mode.
+   * Reaching it means a delegation branch escaped the explicit unattended
+   * handling; it logs loudly and still never touches the real downstream.
+   */
+  private unattendedDownstream(request: ApprovalRequest): () => Promise<ApprovalOutcome> {
+    return () => {
+      this.ctx.logger.error(`auto-review unattended: blocked an unintended delegation for ${request.toolName}`)
+      return Promise.resolve<ApprovalOutcome>('rejected')
+    }
   }
 
   /**
@@ -1310,10 +1361,10 @@ export class AutoReviewRuntime {
    * Run the reviewer for one claimed request, register the child for
    * anti-recursion, apply the risk policy, record the verdict, trip the
    * circuit breaker on denials, and settle the answerer chain. A deny verdict
-   * delegates to the human chain when `denyPolicy` is `'ask'`: the verdict is
-   * audited (without `outcome`), the receipt is marked
-   * `delegationReason: 'deny-policy'`, and no deny feedback/circuit trip is
-   * produced — the human decision governs.
+   * delegates to the human chain when `denyPolicy` is `'ask'` (and
+   * `unattended` is off): the verdict is audited (without `outcome`), the
+   * receipt is marked `delegationReason: 'deny-policy'`, and no deny
+   * feedback/circuit trip is produced — the human decision governs.
    * @param request - the pending decision.
    * @param approvalId - the correlated `approval/asked` id.
    * @param next - the downstream chain (used by risk-policy and deny-policy delegation).
@@ -1381,10 +1432,12 @@ export class AutoReviewRuntime {
     // `denyPolicy: 'ask'` does not settle a deny verdict: the request
     // continues down the answerer chain and the human decides. The verdict is
     // still audited, but it records no `outcome` — the downstream answerer
-    // owns the decision, exactly like a `delegate` fallback.
-    const denyEscalates = resolution.decision === 'deny' && this.config.denyPolicy === 'ask'
+    // owns the decision, exactly like a `delegate` fallback. Unattended mode
+    // makes every deny final instead.
+    const unattended = this.config.unattended
+    const denyEscalates = resolution.decision === 'deny' && this.config.denyPolicy === 'ask' && !unattended
     const outcome: ApprovalOutcome | undefined = overridden
-      ? this.config.riskPolicy.onHighRisk === 'deny' ? 'rejected' : undefined
+      ? (this.config.riskPolicy.onHighRisk === 'deny' || unattended) ? 'rejected' : undefined
       : resolution.decision === 'allow' ? 'allowed-once'
       : denyEscalates ? undefined : 'rejected'
     if (receipt !== undefined) {
@@ -1445,10 +1498,11 @@ export class AutoReviewRuntime {
         ...(workspace === '' ? {} : { workspace }),
       })
     }
-    // `denyPolicy: 'ask'` lands here too: the deny was audited above (without
-    // `outcome`), and the human chain now owns the decision. No deny-reason
-    // feedback is injected and no rejection count/circuit trip happens — the
-    // same shape as a `delegate` fallback.
+    // `denyPolicy: 'ask'` lands here too (unless unattended mode made the
+    // deny final): the deny was audited above (without `outcome`), and the
+    // human chain now owns the decision. No deny-reason feedback is injected
+    // and no rejection count/circuit trip happens — the same shape as a
+    // `delegate` fallback.
     if (outcome === undefined) return next()
     if (resolution.decision === 'deny') {
       this.recordDenyReason(request.agent.session.id, request.callId, request.toolName, reviewId, resolution.reason)
@@ -1493,7 +1547,8 @@ export class AutoReviewRuntime {
    * Append the fallback verdict event and apply the configured fallback
    * policy. A user cancellation settles `cancelled` regardless of policy;
    * otherwise `rejected` (fail closed), `allow-once`, or `delegate`
-   * (continue the chain) per config.
+   * (continue the chain) per config. In `unattended` mode `delegate` is
+   * coerced to `rejected`.
    */
   private finish(
     request: ApprovalRequest,
@@ -1577,15 +1632,16 @@ export class AutoReviewRuntime {
     switch (this.config.fallbackPolicy) {
       case 'rejected': return 'rejected'
       case 'allow-once': return 'allowed-once'
-      case 'delegate': return undefined
+      case 'delegate': return this.config.unattended ? 'rejected' : undefined
       default: return assertNever(this.config.fallbackPolicy, 'fallback policy')
     }
   }
 
   /**
    * Settle one request while the rejection circuit breaker is tripped:
-   * `delegate` continues the chain; `reject` (and `abort-turn`, whose abort
-   * already happened at trip time) rejects with an auditable marker.
+   * `delegate` continues the chain unless `unattended` is on; `reject` (and
+   * `abort-turn`, whose abort already happened at trip time) rejects with an
+   * auditable marker.
    * @param request - the pending decision.
    * @param circuit - the turn's recorded circuit trip.
    * @param next - the downstream chain.
@@ -1596,7 +1652,15 @@ export class AutoReviewRuntime {
     circuit: SessionEventMap['autoReview/circuit'],
     next: () => Promise<ApprovalOutcome>,
   ): Promise<ApprovalOutcome> {
-    if (circuit.action === 'delegate') return next()
+    if (circuit.action === 'delegate') {
+      // New trips in unattended mode record `reject` as their effective
+      // action. A pre-existing delegate record (for example from a session
+      // resumed after the mode was enabled) must still not reach a human;
+      // settle silently rather than attach a marker that would contradict
+      // the recorded action.
+      if (this.config.unattended) return Promise.resolve<ApprovalOutcome>('rejected')
+      return next()
+    }
     const explanation = `rejection circuit breaker tripped (${circuit.trip.kind}: ${circuit.trip.count} denials)`
     const text = this.auditMayAppend()
       ? circuitResultText(circuit.circuitId, request.toolName, explanation)
@@ -1620,7 +1684,8 @@ export class AutoReviewRuntime {
     if ((auditOk ? circuitInOpenTurn(events) : memory.circuit) !== undefined) {
       return false
     }
-    const { consecutiveDenies, windowDenies, windowSize, action } = this.config.circuitBreaker
+    const { consecutiveDenies, windowDenies, windowSize, action: configuredAction } = this.config.circuitBreaker
+    const action = this.config.unattended && configuredAction === 'delegate' ? 'reject' : configuredAction
     const consecutive = auditOk ? consecutiveDeniesInOpenTurn(events) : AutoReviewRuntime.leadingDenials(memory.verdicts)
     const trip = consecutive >= consecutiveDenies
       ? { kind: 'consecutive' as const, count: consecutive }
@@ -1842,6 +1907,7 @@ export class AutoReviewRuntime {
         kind: 'success',
         text: [
           t.statusLine(current),
+          ...this.config.unattended ? [t.unattendedLine(current)] : [],
           t.reviewerLine(
             this.config.reviewerBackend,
             this.config.reviewerBackend === 'phocinae' ? this.config.phocinae.model : this.config.reviewerModel,

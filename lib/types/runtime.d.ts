@@ -1,6 +1,8 @@
 /**
  * Runtime of `dsh-auto-review`: the `approval/request` answerer (claim when
- * the session and tool policy say `ai`, otherwise strictly `next()`), the
+ * the session and tool policy say `ai`, otherwise strictly `next()`; with
+ * `unattended: true` every non-`never` request is claimed and no path calls
+ * `next()`), the
  * reviewer verdict handling with fail-closed fallback, the risk-policy
  * escalation, the deny-policy escalation to the human chain, the rejection
  * circuit breaker, the deny-reason injection into the denied tool result, and
@@ -209,12 +211,14 @@ export declare class AutoReviewRuntime {
      */
     private isAutoPermissionPreset;
     /**
-     * The `approval/request` answerer. Claims a request ONLY when auto-review
-     * is enabled for the session AND the policy for this tool/reason is `ai`
-     * AND both per-turn budgets remain AND the rejection circuit breaker is
-     * not tripped; everything else delegates via `next()` (or deterministically
-     * rejects for `never`). The reviewer's own asks are always delegated
-     * (anti-recursion).
+     * The `approval/request` answerer. Claims a request when auto-review is
+     * enabled for the session AND the policy for this tool/reason is `ai` AND
+     * both per-turn budgets remain AND the rejection circuit breaker is not
+     * tripped; everything else delegates via `next()` (or deterministically
+     * rejects for `never`). In `unattended` mode `human` becomes `ai`, every
+     * would-be delegation branch settles locally, and disabled sessions,
+     * official-Auto asks and the reviewer's own asks are rejected instead of
+     * delegated (anti-recursion).
      * @param request - the pending decision.
      * @param next - the downstream answerer chain.
      * @returns the closed approval outcome.
@@ -253,6 +257,12 @@ export declare class AutoReviewRuntime {
     private circuitSnapshot;
     private answerCore;
     /**
+     * Fail-closed sentinel used in place of the human chain in unattended mode.
+     * Reaching it means a delegation branch escaped the explicit unattended
+     * handling; it logs loudly and still never touches the real downstream.
+     */
+    private unattendedDownstream;
+    /**
      * Settle a `never`-policy request deterministically: record the log-only
      * `autoReview/rejection` audit event, and feed a model-visible
      * `[auto-review-never]` marker text (plus the deny guidance) into the
@@ -281,10 +291,10 @@ export declare class AutoReviewRuntime {
      * Run the reviewer for one claimed request, register the child for
      * anti-recursion, apply the risk policy, record the verdict, trip the
      * circuit breaker on denials, and settle the answerer chain. A deny verdict
-     * delegates to the human chain when `denyPolicy` is `'ask'`: the verdict is
-     * audited (without `outcome`), the receipt is marked
-     * `delegationReason: 'deny-policy'`, and no deny feedback/circuit trip is
-     * produced — the human decision governs.
+     * delegates to the human chain when `denyPolicy` is `'ask'` (and
+     * `unattended` is off): the verdict is audited (without `outcome`), the
+     * receipt is marked `delegationReason: 'deny-policy'`, and no deny
+     * feedback/circuit trip is produced — the human decision governs.
      * @param request - the pending decision.
      * @param approvalId - the correlated `approval/asked` id.
      * @param next - the downstream chain (used by risk-policy and deny-policy delegation).
@@ -304,7 +314,8 @@ export declare class AutoReviewRuntime {
      * Append the fallback verdict event and apply the configured fallback
      * policy. A user cancellation settles `cancelled` regardless of policy;
      * otherwise `rejected` (fail closed), `allow-once`, or `delegate`
-     * (continue the chain) per config.
+     * (continue the chain) per config. In `unattended` mode `delegate` is
+     * coerced to `rejected`.
      */
     private finish;
     /**
@@ -317,8 +328,9 @@ export declare class AutoReviewRuntime {
     private fallbackOutcome;
     /**
      * Settle one request while the rejection circuit breaker is tripped:
-     * `delegate` continues the chain; `reject` (and `abort-turn`, whose abort
-     * already happened at trip time) rejects with an auditable marker.
+     * `delegate` continues the chain unless `unattended` is on; `reject` (and
+     * `abort-turn`, whose abort already happened at trip time) rejects with an
+     * auditable marker.
      * @param request - the pending decision.
      * @param circuit - the turn's recorded circuit trip.
      * @param next - the downstream chain.

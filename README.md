@@ -6,7 +6,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/dsh-auto-review?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-auto-review)
 [![dshfind downloads](https://dshfind.com/api/badge/PerryLink/dsh-auto-review?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-auto-review?ref=badge)
 
-**让第二个模型在审批链上做带理由的建议性复核——默认失败关闭、全程可审计（非安全内核）。**
+**让第二个模型在审批链上做带理由的建议性复核——默认失败关闭、可选开启无人工兜底的无人值守审批、全程可审计（非安全内核）。**
 
 面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理（或本地 Phocinae 决策模型）读取证据并返回带理由的裁决，默认失败关闭。在 `>=0.3.0-rc.4` 宿主上开箱自动注册随包只读 Agent Preset；宿主不具备 preset 注册能力时自动降级为无工具审查，并在 `/auto-review status` 显式标注 `degraded: true`。
 
@@ -30,7 +30,7 @@ dsh plugin --profile web add dsh-auto-review
 
 `dsh-auto-review` 的核心是 **DeepSeek Harness 审批审查插件**（随包另附两个可选伴生 CLI：`dsh-eval` 代理评估引擎与 `dsh-auto-review-mcp` 规则缓存版独立 MCP 服务器）。
 
-当某个动作越过沙箱边界，插件把审批决定交给第二个模型：一个只读审查子代理读取工作区证据（经 `read`/`glob`/`grep` 白名单）、已流式传出的工具调用参数（敏感值尽力脱敏）、请求理由与风险规则，返回结构化裁决 `{ decision, reason, riskLevel }`。拒绝裁决会把理由反馈给调用模型，让代理理解原因而不是盲目重试；每一次决策都能从会话日志重建。
+当某个动作越过沙箱边界，插件把审批决定交给第二个模型：一个只读审查子代理读取工作区证据（经 `read`/`glob`/`grep` 白名单）、已流式传出的工具调用参数（敏感值尽力脱敏）、请求理由与风险规则，返回结构化裁决 `{ decision, reason, riskLevel }`。默认策略保留人工兜底；`unattended: true` 选择认领每个非 `never` 审批请求，且绝不调用 `next()`。拒绝裁决会把理由反馈给调用模型，让代理理解原因而不是盲目重试；每一次决策都能从会话日志重建。
 
 ![dsh-auto-review 认领漏斗：越界请求通过认领闸门、证据装配、只读审查室与裁决契约，收束为 allow / deny / fallback 三个出口；非 ai、预算耗尽与 delegate 经 next() 委派，never 与审查失败确定性收口，底部是仅日志的审批审计链](docs/assets/dsh-auto-review-flow-v5-light.svg)
 
@@ -53,7 +53,7 @@ dsh plugin --profile web add dsh-auto-review
 
    > **行 id 迁移说明：** bundle 行 id 已统一为 `dsh-auto-review`（早期为 `auto-review`），避免与官方 Auto 插件冲突；若旧 profile patch 仍指向 `auto-review` 请同步更新。`/auto-review` 命令名与服务名不变，可选 invariant 行为 `dsh-auto-review-invariant`。
 
-2. **最小配置**（随附 patch 默认 AI 审查 `bash`、`write`、`pwsh`、`powershell`，其余工具含 `edit` 均委派给人类）：
+2. **最小配置**（随附 patch 默认 AI 审查 `bash`、`write`、`pwsh`、`powershell`，其余工具含 `edit` 均委派给人类，除非开启 `unattended: true`）：
 
    ```yaml
    - insert:
@@ -91,7 +91,7 @@ dsh plugin --profile web add dsh-auto-review
 
 `dsh-auto-review` 在 `approval/request` answerer 链上加入第二模型：
 
-1. **官方接缝** —— 只认领解析为 `ai` 策略的请求，其余一律经 `next()` 委派，人类审批链永不短路。
+1. **官方接缝** —— 只认领解析为 `ai` 策略的请求，其余一律经 `next()` 委派；开启 `unattended: true` 后认领每个非 `never` 审批请求，且绝不调用 `next()`。
 2. **只读审查子代理** —— 默认使用随包注册的 `auto-review-reader` 预设（仅 `read`/`glob`/`grep`），`maxDepth` 与只读工具面防止递归委派。
 3. **失败关闭** —— 超时、崩溃或 schema 畸形均经 `fallbackPolicy`（默认 `rejected`）收口，并向模型注入可审计标记（`[auto-review]` / `[auto-review-fallback]` / `[auto-review-never]`）。
 4. **配置驱动路由** —— 按工具策略（`ai`/`human`/`never`）叠加正则 `riskRules`，外加拒绝熔断器、风险等级策略与一次性 `/auto-review approve` 覆盖。
@@ -133,7 +133,7 @@ No recent denial #2 in this session (0 recorded).
 
 | 界面 | 类型 | 说明 |
 |---|---|---|
-| `dsh-auto-review` | bundle 行 / answerer | `approval/request` 瀑布 answerer，认领 `ai` 请求，其余经 `next()` 委派 |
+| `dsh-auto-review` | bundle 行 / answerer | `approval/request` 瀑布 answerer，认领 `ai` 请求，其余经 `next()` 委派，除非开启 `unattended: true` |
 | `/auto-review` | 命令 | `on\|off\|status\|approve [n]` —— 持久会话覆盖、预算与累计统计 |
 | 拒绝理由注入 | 监听器 | `tools/post-execute` —— 将裁决 / fallback / `never` 理由反馈到被拒绝的工具结果 |
 | `tools/pre-execute` | 监听器（可选） | 预执行监督（`guardAutoAllowed`）：对宿主本会放行的调用做只否决复核 |
@@ -174,16 +174,23 @@ No recent denial #2 in this session (0 recorded).
 |---|---|---|
 | `toolsPolicy.default` | `human` | 未列出工具的默认策略（委派给人类 answerer） |
 | `toolsPolicy.overrides` | `{}` | 按工具策略：`ai` / `human` / `never` |
+| `unattended` | `false` | 显式开启的无人值守审批模式：每个非 `never` 请求都审查，任何路径都不调用 `next()` |
 | `riskRules` | `[]` | 在工具表之前匹配的 `{pattern, policy, field?}`；`field` 可选 `reason` / `toolName` / `arguments` |
 | `reviewerModel` | *(继承)* | 审查器模型 id；不设置则继承会话代理的路由 |
 | `reviewerBackend` | `agent` | 审查引擎：`agent`（生成式）或 `phocinae`（本机非生成式决策服务） |
 | `phocinae.minConfidence` | `0.45` | 放行所需的校准置信度下限；不足则走 `fallbackPolicy` |
-| `fallbackPolicy` | `rejected` | 审查器失败策略：`rejected`（失败关闭）/ `delegate` / `allow-once` |
+| `fallbackPolicy` | `rejected` | 审查器失败策略：`rejected`（失败关闭）/ `delegate` / `allow-once`；`unattended` 会把 `delegate` 强制改为 `rejected` |
 | `guardAutoAllowed` | `false` | 预执行监督开关：对宿主本会放行的调用做只否决复核，绝不放宽 `ask`/`deny` |
 | `guardFallbackPolicy` | `deny` | 监督审查失败/熔断时的回退：`deny` / `allow` |
 | `reviewerTimeoutMs` | `60000` | 裁决截止时间（毫秒）；超时触发 `fallbackPolicy` |
 
-完整的 **36 个配置键**、**本地 Phocinae 决策模型部署与保护规则**及配置覆盖示例见 [`docs/configuration.md`](docs/configuration.md)。
+### 无人值守审批模式（`unattended: true`）
+
+默认 `false` 保留所有现有的人工作为兜底。开启后，到达本 answerer 的每个审批请求都在本地结算，不再进入下游人类链：`human` 默认值、覆盖与风险规则交给 AI 审查；审查器失败与每轮预算耗尽走 `fallbackPolicy`，其中 `delegate` 强制改为 `rejected`（`allow-once` 仍是显式选择）；`denyPolicy: 'ask'` 与 `riskPolicy.onHighRisk: 'delegate'` 变成最终拒绝；熔断器配置的 `delegate` 以实际 `reject` 记录并执行。官方 Auto 升级请求、审查器子代理自己的请求和关闭审查的会话会不经审查直接拒绝。`never` 与独立的 `ask_user_question` / `user-questions/request` 流程不变。
+
+该保证只约束送达本 answerer 的请求：后注册的 `prepend` 监听器仍可包在更外层并先询问人类。`/auto-review status` 会报告该模式。
+
+完整的 **37 个配置键**、**本地 Phocinae 决策模型部署与保护规则**及配置覆盖示例见 [`docs/configuration.md`](docs/configuration.md)。
 
 ## dsh-eval —— 代理评估引擎
 
@@ -201,7 +208,7 @@ No recent denial #2 in this session (0 recorded).
 
 ### 审查器崩溃、超时或返回畸形结果时会静默放行吗？
 
-不会。所有异常路径均按 `fallbackPolicy`（默认 `rejected`）失败关闭，并向模型反馈可审计理由；超每轮预算（`maxReviewsPerTurn` / `maxFailuresPerTurn`）则委派给人类链。
+不会。所有异常路径均按 `fallbackPolicy`（默认 `rejected`）失败关闭，并向模型反馈可审计理由。未开启 `unattended` 时，超每轮预算（`maxReviewsPerTurn` / `maxFailuresPerTurn`）的请求委派给人类链；开启后它们在本地经 `fallbackPolicy` 结算（`delegate` 强制为 `rejected`）。
 
 ### 我的数据存在哪？会外发吗？
 
@@ -212,7 +219,7 @@ No recent denial #2 in this session (0 recorded).
 - **建议性策略，非安全内核**：不可逆高危操作应优先配置 `human` 或 `never` 规则。
 - **读面不受工作区限制**：DSH 的 `tool-fs` 不把 `read`/`glob`/`grep` 限制在工作区内，审查器可读取工作区外文件；请勿对不能展示给审查器模型的根目录开启 AI 审查。
 - **上下文隔离与脱敏均为尽力而为**：`agent/pre-step` 白名单过滤工作区指令文件（`AGENTS.md` / `CLAUDE.md`）与第三方注入插件，但宿主自身的运行时上下文快照会在该接缝之后被重新接纳；参数与工具结果按键名、内联启发式与常见密钥形态脱敏，但不能替代专业密钥扫描器。
-- **单向硬禁用与熔断**：`never` 规则在人类链之前确定性拒绝；连续拒绝触发 `circuitBreaker` 后按配置的 `action`（`delegate` / `reject` / `abort-turn`）收口。
+- **单向硬禁用与熔断**：`never` 规则在人类链之前确定性拒绝；连续拒绝触发 `circuitBreaker` 后按配置的 `action`（`delegate` / `reject` / `abort-turn`）收口。开启 `unattended` 后，配置的 `delegate` 以实际 `reject` 记录并执行。
 - **预执行监督仅否决**：`guardAutoAllowed: true` 只会收紧宿主本会放行的调用，绝不放宽 `ask`/`deny`/`cancel`。
 
 ## 权限与数据
@@ -237,13 +244,13 @@ No recent denial #2 in this session (0 recorded).
 
 已对照 **DSH `0.3.0-rc.4`**（依赖图、测试套件与脚本模型的真实宿主合约测试；真实 provider 调用未跑）及高星插件集验证：无工具名冲突、无服务键冲突（仅提供 `autoReviewRuntime`）、仅占用公开文档 slot、无 HTTP 路由与全局对象改写。静态证据：`dsh-plugin-doctor` K10–K13 全 `pass`。
 
-共享事件监听器均经 `next()` 委派，不会饿死其他插件：
+除 `unattended: true` 下审批 answerer 在本地结算每个请求之外，共享事件监听器均经 `next()` 委派，不会饿死其他插件：
 
 - `agent/pre-step` —— 与 `dsh-routing-suite`、`modlens`、`dsh-purge`、`dsh-agent-teams`、`dsh-context` 共同监听，仅按消息来源过滤审查器子代理自身步骤。
 - `approval/request` —— 官方审批链；后注册的 `prepend` 人类 answerer 仍可排在本插件之前。
 - `tools/pre-execute` —— 可选预执行监督；包装调用链并原样返回所有基础 `ask`/`deny`/`cancel`。
 - `tools/post-execute` —— 与 `cc-safety-net` 共存，仅向被本插件拒绝的工具结果追加裁决理由。
-- **官方 Auto 预设礼让**：当会话权限预设为官方 Auto（`permissionPresets.current(session) === 'auto'`）时，answerer 与预执行监督门均自动礼让，不与官方 `auto-review` 行竞争。
+- **官方 Auto 预设礼让**：当会话权限预设为官方 Auto（`permissionPresets.current(session) === 'auto'`）时，answerer 与预执行监督门均自动礼让，不与官方 `auto-review` 行竞争。开启 `unattended` 后，官方 Auto 升级来的审批请求不再二次审查，直接拒绝。
 
 ### Trust Suite
 
