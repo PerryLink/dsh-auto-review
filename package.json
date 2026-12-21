@@ -166,8 +166,8 @@
     "local-inference"
   ],
   "engines": {
-    "node": "^24.22.3 || >=26.13.1",
-    "dsh": ">=0.2.2-0 <0.4.0-0"
+    "node": ">=24.9.0 <25",
+    "dsh": ">=0.3.0-rc.4 <0.4.0-0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.5-alpha.1 || ~4.2.0-alpha.3",

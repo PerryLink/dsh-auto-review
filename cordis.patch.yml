@@ -13,7 +13,7 @@
 # `reviewerProvider` was left at its default. No profile row is required.
 # Set `reviewerPreset` only to override that composition.
 - insert:
-    - id: dsh-auto-review
+    - id: perrylink-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
