@@ -69,7 +69,7 @@ config:
 
 ```yaml
 - insert:
-    - id: dsh-auto-review
+    - id: perrylink-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -89,11 +89,11 @@ config:
 ## 配置究竟从哪里来
 
 - **静态配置**来自 profile 的 `cordis.patch.yml`；旧版 `~/.dsh/settings.yaml` 中的 `auto-review:` 块不会生效也不会报错。
-- **实时配置**：`enableByDefault`、`reviewerBackend`、`reviewerModel`、`reviewerModelProvider`、`reviewerPreset` 这五个 volatile 字段可在 Web GUI 的 Plugins 行设置页实时编辑，经宿主 Settings 服务写入 profile 覆盖并在下一次审查生效。
-- **整行覆盖提醒**：按 `id: dsh-auto-review` 定向的 override 会替换整行 `config`，省略 `toolsPolicy` 会让 `bash`/`write` 回落到默认值 `human` 导致审查器不再运行：
+- **实时配置**：`enableByDefault`、`reviewerBackend`、`reviewerModel`、`reviewerModelProvider`、`reviewerPreset` 这五个 volatile 字段可在 Web GUI 的 Plugins 行设置页实时编辑，经宿主 Settings 服务写入 profile 覆盖并在下一次审查生效。宿主提供模型目录时，模型与提供商字段会用目录做分组选择，保留继承空选项和手动输入兜底。
+- **整行覆盖提醒**：按 `id: perrylink-auto-review` 定向的 override 会替换整行 `config`，省略 `toolsPolicy` 会让 `bash`/`write` 回落到默认值 `human` 导致审查器不再运行：
 
 ```yaml
-- id: dsh-auto-review
+- id: perrylink-auto-review
   config:
     toolsPolicy:
       overrides: { bash: ai, write: ai }

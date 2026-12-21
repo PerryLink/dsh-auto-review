@@ -17,11 +17,17 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: merges the commands namespace onto ctx.remote.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '../projection-types.ts'
-import { ConfigPage } from './ConfigPage.tsx'
+import { createConfigPage } from './ConfigPage.tsx'
 import { ReviewHeroOption, type ReviewHeroOptionInjected } from './ReviewHeroOption.tsx'
 import { ReviewPanel, type ReviewPanelInjected } from './ReviewPanel.tsx'
 import { en, NS, zh, type ReviewPanelLocaleKey } from './locales.ts'
+import { createModelCatalogLoader } from './model-catalog.ts'
 import { installPanelStyles } from './styles.ts'
+
+/** The untracked service-lookup face the optional catalog namespace needs. */
+interface OptionalServices {
+  get(name: string): unknown
+}
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -96,13 +102,19 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => installPanelStyles(), 'dsh-auto-review: stylesheet')
   const slots = ctx.get('slots') as SlotsLike | undefined
   if (slots === undefined) return
+  const optionalServices = ctx as unknown as OptionalServices
+  const ConfigPageWithCatalog = createConfigPage(createModelCatalogLoader(
+    () => optionalServices.get('remote.models'),
+  ))
   slots.inject(
     'plugins.row.config',
     () => slots.register({
       name: 'plugins.row.config',
-      key: 'dsh-auto-review#dsh-auto-review',
+      // The host derives plugins.row.config keys as <package>#<patch row id>;
+      // the bundle patch declares the row as perrylink-auto-review.
+      key: 'dsh-auto-review#perrylink-auto-review',
       locale: NS,
-    }, ConfigPage),
+    }, ConfigPageWithCatalog),
   )
   slots.inject(
     'conversation.hero.options',

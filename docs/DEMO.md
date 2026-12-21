@@ -33,14 +33,14 @@ tmp_home="$(mktemp -d "${TMPDIR:-/tmp}/dsh-auto-review-demo.XXXXXX")"
 mkdir -p "$tmp_home/home"
 
 DSH_HOME="$tmp_home/home" dsh plugin --profile demo add dsh-auto-review
-DSH_HOME="$tmp_home/home" dsh --profile demo --dump-config | grep -A6 'id: dsh-auto-review'
+DSH_HOME="$tmp_home/home" dsh --profile demo --dump-config | grep -A6 'id: perrylink-auto-review'
 ```
 
 Expected: the add command exits 0 and the dump contains the plugin row, e.g.
 
 ```yaml
 # == dsh-auto-review
-- id: dsh-auto-review
+- id: perrylink-auto-review
   name: dsh-auto-review
   config:
     toolsPolicy:

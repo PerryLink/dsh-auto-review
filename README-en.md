@@ -51,13 +51,13 @@ When an action crosses the sandbox boundary, the plugin delegates the approval d
 
    Only the `git` channel's isolated `prepare` build pulls in `koffi`/`node-pty` via the optional `dsh-eval` harness; if installation stops at `ERR_PNPM_IGNORED_BUILDS`, add the `allowBuilds` keys printed by the `dsh` CLI to `<profile>/pnpm-workspace.yaml` and retry (`dsh` CLI has no `approve-builds` subcommand).
 
-   > **Row id migration:** the bundle row id is `dsh-auto-review` (previously `auto-review`) so it does not collide with the official Auto plugin. Update any older profile patch targeting `auto-review`; the `/auto-review` command and service name are unchanged. The optional invariant row is `dsh-auto-review-invariant`.
+   > **Row id migration:** the bundle row id is `perrylink-auto-review` (previously `dsh-auto-review` and originally `auto-review`) so it does not collide with the official Auto plugin. Update any older profile patch targeting either former id; the `/auto-review` command, package name, and service name are unchanged. The optional invariant row is `dsh-auto-review-invariant`.
 
 2. **Minimal config** (the shipped patch AI-reviews `bash`, `write`, `pwsh`, and `powershell`; all other tools including `edit` delegate to humans):
 
    ```yaml
    - insert:
-       - id: dsh-auto-review
+       - id: perrylink-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -69,7 +69,7 @@ When an action crosses the sandbox boundary, the plugin delegates the approval d
 3. **Verify & uninstall**:
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: perrylink-auto-review'
    # Run /auto-review status in a session to inspect state and stats
    # Uninstall: dsh plugin --profile web remove dsh-auto-review
    ```
@@ -137,7 +137,7 @@ No recent denial #2 in this session (0 recorded).
 | `/auto-review` | command | `on\|off\|status\|approve [n]` — durable session override, budgets, and stats |
 | deny-reason injection | listener | `tools/post-execute` — feeds verdict / fallback / `never` reasons back to denied tool results |
 | `tools/pre-execute` | listener (opt-in) | Preventive supervision (`guardAutoAllowed`) veto-reviewing base-allowed calls |
-| `plugins.row.config` | client | Live settings page for the five volatile fields (`dsh-auto-review#dsh-auto-review`) |
+| `plugins.row.config` | client | Live settings page for the five volatile fields (`dsh-auto-review#perrylink-auto-review`) |
 | `conversation.hero.options` | client | Compact on/off switch on a blank session |
 | `autoReview` | session projection | Folded from log-only `autoReview/*` events |
 | Web review panel | client | Session-header action: switch, budgets, stats, recent verdicts, one-shot approve |
@@ -156,7 +156,7 @@ No recent denial #2 in this session (0 recorded).
 
 ## Web review panel
 
-In the Web GUI (web profile), the browser module (auto-discovered via `dsh.client`) registers the session-header **AI Review** action, a blank-session hero switch (`conversation.hero.options`), and a live Plugins row settings page (`plugins.row.config`) for the five volatile fields (default-on, reviewer engine, model, model provider, preset). The panel reads only the folded `autoReview` projection and never receives raw session events; without session-projection support the panel reports unavailable while the answerer keeps working.
+In the Web GUI (web profile), the browser module (auto-discovered via `dsh.client`) registers the session-header **AI Review** action, a blank-session hero switch (`conversation.hero.options`), and a live Plugins row settings page (`plugins.row.config`) for the five volatile fields (default-on, reviewer engine, model, model provider, preset). When the host exposes the active profile's model catalog, the model and provider fields use it for grouped selection; both keep an inherit option, and manual entry remains available for values outside the catalog or when it cannot be loaded. The preset and policy fields are unchanged. The panel reads only the folded `autoReview` projection and never receives raw session events; without session-projection support the panel reports unavailable while the answerer keeps working.
 
 ## Measured data
 
