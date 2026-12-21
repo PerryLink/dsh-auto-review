@@ -267,7 +267,7 @@
     "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4",
     "@deepseek-ai/schemastery": "3.20.1",
     "@types/node": "^26.2.0",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "5.0.5",
     "jsdom": "^30.0.1",
