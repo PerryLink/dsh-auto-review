@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Model/provider pickers backed by the live host catalog (#85).** The Plugins row configuration page now offers grouped provider and model selectors from `ctx.remote.models.catalog()`, with explicit inherit options, retention of configured values outside the catalog, and manual entry for both fields. The catalog namespace is looked up optionally through `ctx.get`, so no new required Cordis injection is introduced. A missing, malformed, or failed catalog falls back to the existing text inputs without blocking saves; older hosts that do not expose the Remote keep working. `reviewerPreset`, policy fields, and the revision-fenced Settings write path are unchanged.
+
+### Fixed
+
+- **Row configuration page reachable again.** Register its `plugins.row.config` entry under `dsh-auto-review#perrylink-auto-review`, matching the host's `<package>#<row id>` key after the bundle patch row was renamed to `perrylink-auto-review`. The previous key left the page unreachable from the Plugins row; the registration test now derives the expected key from the bundle patch so the two cannot drift again.
+
 ## [0.16.6] - 2026-12-21
 
 ### Docs

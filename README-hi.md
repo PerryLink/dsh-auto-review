@@ -51,13 +51,13 @@ dsh plugin --profile <name> add dsh-auto-review
 
    git चैनल के पृथक `prepare` बिल्ड को वे `allowBuilds` कुंजियाँ चाहिए जो `dsh` CLI `dsh-auto-review` के लिए छापता है; जब `dsh plugin add` `koffi` / `node-pty` (eval harness द्वारा लाए गए) के लिए `ERR_PNPM_IGNORED_BUILDS` पर रुके, तो वे बिल्ड स्क्रिप्ट अनुमोदित करने के लिए `pnpm approve-builds` चलाएँ।
 
-   > **Row id migration (Unreleased):** bundle की पंक्ति अब `dsh-auto-review` है (पहले `auto-review`), ताकि यह आधिकारिक Auto प्लगइन की पंक्ति से न टकराए। जो profile patch या id-targeted override अब भी `auto-review` कहते हैं, उन्हें अपडेट करें; `/auto-review` कमांड और प्लगइन का सेवा नाम नहीं बदलते। वैकल्पिक invariant पंक्ति `dsh-auto-review-invariant` है।
+   > **Row id migration (Unreleased):** bundle की पंक्ति अब `perrylink-auto-review` है (पहले `dsh-auto-review` और उससे पहले `auto-review`), ताकि यह आधिकारिक Auto प्लगइन की पंक्ति से न टकराए। जो profile patch या id-targeted override अब भी ये पुराने ids कहते हैं, उन्हें अपडेट करें; `/auto-review` कमांड, package नाम और प्लगइन का सेवा नाम नहीं बदलते। वैकल्पिक invariant पंक्ति `dsh-auto-review-invariant` है।
 
 2. **न्यूनतम कॉन्फ़िग** (डिफ़ॉल्ट मानों से चलता है; भेजा गया पैच `bash`, `write`, `pwsh` और `powershell` की AI समीक्षा करता है):
 
    ```yaml
    - insert:
-       - id: dsh-auto-review
+       - id: perrylink-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -77,7 +77,7 @@ dsh plugin --profile <name> add dsh-auto-review
 3. **माउंट सत्यापित करें**:
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: perrylink-auto-review'
    ```
 
    ```
@@ -178,7 +178,7 @@ No recent denial #2 in this session (0 recorded).
         → approval/decided (session events, log-only, invariant-checked)
 ```
 
-**संयोजन क्रम।** answerer `approval/request` waterfall पर `prepend: true` के साथ पंजीकृत होता है, इसलिए profile में `dsh-auto-review` पंक्ति की स्थिति अपने आप मानव answerer को उससे आगे नहीं रखती। Cordis 4.2 में वैश्विक priority नहीं है: बाद में `prepend` के साथ पंजीकृत listener फिर भी बाहर से उसे लपेट सकता है, और शुरू हो चुका listener बाद के unload से रद्द नहीं होता। वास्तविक क्रम `dsh --profile <name> --dump-config` से जाँचें। bundle का row id `dsh-auto-review` है (आधिकारिक Auto प्लगइन की पंक्ति `auto-review` है); `/auto-review` कमांड नहीं बदलता।
+**संयोजन क्रम।** answerer `approval/request` waterfall पर `prepend: true` के साथ पंजीकृत होता है, इसलिए profile में `perrylink-auto-review` पंक्ति की स्थिति अपने आप मानव answerer को उससे आगे नहीं रखती। Cordis 4.2 में वैश्विक priority नहीं है: बाद में `prepend` के साथ पंजीकृत listener फिर भी बाहर से उसे लपेट सकता है, और शुरू हो चुका listener बाद के unload से रद्द नहीं होता। वास्तविक क्रम `dsh --profile <name> --dump-config` से जाँचें। bundle का row id `perrylink-auto-review` है (आधिकारिक Auto प्लगइन की पंक्ति `auto-review` है); `/auto-review` कमांड नहीं बदलता।
 
 ## टूल और सतहें
 
@@ -188,7 +188,7 @@ No recent denial #2 in this session (0 recorded).
 | `/auto-review` | कमांड | `on\|off\|status\|approve [n]` — प्रति-सत्र टिकाऊ override, बजट और संचयी आँकड़े |
 | अस्वीकृति-कारण इंजेक्शन | listener | `tools/post-execute` — निर्णय / fallback / `never` कारण अस्वीकृत टूल परिणाम में वापस |
 | `tools/pre-execute` | listener (वैकल्पिक) | निवारक supervision (`guardAutoAllowed`): host जिन्हें allow करता, वे base-allow कॉल veto-समीक्षा से गुजरते हैं; नीचे का `ask`/`deny` बिना बदलाव लौटता है |
-| `plugins.row.config` | क्लाइंट | पाँच volatile फ़ील्ड का सेटिंग पेज, key `dsh-auto-review#dsh-auto-review` |
+| `plugins.row.config` | क्लाइंट | पाँच volatile फ़ील्ड का सेटिंग पेज, key `dsh-auto-review#perrylink-auto-review` |
 | `conversation.hero.options` | क्लाइंट | खाली सत्र पर कॉम्पैक्ट स्विच |
 | `autoReview` | सत्र प्रोजेक्शन | केवल-लॉग `autoReview/*` इवेंट से मोड़ा गया |
 | Web समीक्षा पैनल | क्लाइंट | सत्र-हेडर क्रिया: स्विच, बजट, आँकड़े, हाल के निर्णय, one-shot approve |
@@ -213,7 +213,7 @@ Web GUI (web प्रोफ़ाइल) में पैकेज एक स�
 - ब्राउज़र आधा एक **क्लाइंट मॉड्यूल** है (`dsh.client` घोषणा से स्वतः-खोजा) जो `conversation.session.header.actions` सीट पर पंजीकृत है।
 - कोई अतिरिक्त पैच पंक्ति आवश्यक नहीं: पैनल तब लोड होता है जब प्लगइन ऐसे प्रोफ़ाइल में इंस्टॉल हो जिसका web बिल्ड सत्र-प्रोजेक्शन क्षमता देता है (web प्रोफ़ाइल देती है)। उस क्षमता के बिना पैनल खुद को अनुपलब्ध बताता है; answerer अप्रभावित रहता है।
 
-ब्राउज़र आधा एक Plugins पंक्ति कॉन्फ़िग पेज (`plugins.row.config`, key `dsh-auto-review#dsh-auto-review`) भी पंजीकृत करता है — पाँच जीवंत फ़ील्ड: default-on, समीक्षक इंजन, मॉडल, मॉडल provider और preset — तथा खाली सत्र पर एक compact hero स्विच (`conversation.hero.options`). सेटिंग पेज host के Settings सेवा से profile override लिखता है और अगली समीक्षा उसे जीवंत पढ़ती है; host का उस पंक्ति के लिए auto-generated पेज दबा दिया जाता है ताकि एक ही editor रहे।
+ब्राउज़र आधा एक Plugins पंक्ति कॉन्फ़िग पेज (`plugins.row.config`, key `dsh-auto-review#perrylink-auto-review`) भी पंजीकृत करता है — पाँच जीवंत फ़ील्ड: default-on, समीक्षक इंजन, मॉडल, मॉडल provider और preset — तथा खाली सत्र पर एक compact hero स्विच (`conversation.hero.options`). सेटिंग पेज host के Settings सेवा से profile override लिखता है और अगली समीक्षा उसे जीवंत पढ़ती है; host का उस पंक्ति के लिए auto-generated पेज दबा दिया जाता है ताकि एक ही editor रहे। जब host सक्रिय profile का model catalog उपलब्ध कराता है, तो model और provider फ़ील्ड grouped चयन के लिए उसी का उपयोग करते हैं; दोनों में inherit विकल्प रहता है और catalog से बाहर के मानों या उसके लोड न हो पाने पर manual entry उपलब्ध रहती है। preset और policy फ़ील्ड अपरिवर्तित हैं।
 
 पैनल केवल पूर्ण प्रोजेक्शन मान पढ़ता है — उसे कभी कच्चा सत्र इवेंट प्रवाह नहीं मिलता।
 
@@ -422,7 +422,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 ```yaml
 - insert:
-    - id: dsh-auto-review
+    - id: perrylink-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -446,7 +446,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 कॉन्फ़िग अपने प्रोफ़ाइल के `cordis.patch.yml` में रखें। **id-लक्षित override पूरी config पंक्ति बदल देता है**, इसलिए जो कुंजियाँ चाहिए वे सब दोबारा लिखें — `toolsPolicy` छोड़ना चुपचाप `bash`/`write` को schema डिफ़ॉल्ट `human` पर लौटाता है और समीक्षक बिल्कुल चलना बंद कर देता है:
 
 ```yaml
-- id: dsh-auto-review
+- id: perrylink-auto-review
   config:
     toolsPolicy:
       overrides: { bash: ai, write: ai }
@@ -526,7 +526,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 
 - **कोई टूल-नाम टकराव नहीं।** सभी टूल नेमस्पेस युक्त हैं; कोई भी ऐसा नंगा नाम नहीं लेता जो पहले से किसी अंतर्निहित टूल या अन्य प्लगइन का हो।
 - **कोई सर्विस-की टकराव नहीं।** यह `autoReviewRuntime` प्रदान करता है; वह कुंजी अंतर्निहित seam नहीं है और किसी सर्वे किए गए उच्च-स्टार प्लगइन द्वारा प्रदान नहीं की जाती।
-- **कोई अनुचित सीट नहीं।** यह केवल प्रलेखित सार्वजनिक slots पंजीकृत करता है: `conversation.session.header.actions` (id `auto-review`), `conversation.hero.options` (id `auto-review`) और `plugins.row.config` (key `dsh-auto-review#dsh-auto-review`, इस bundle की अनोखी)। यह किसी अंतर्निहित सीट को ओवरशैडो नहीं करता।
+- **कोई अनुचित सीट नहीं।** यह केवल प्रलेखित सार्वजनिक slots पंजीकृत करता है: `conversation.session.header.actions` (id `auto-review`), `conversation.hero.options` (id `auto-review`) और `plugins.row.config` (key `dsh-auto-review#perrylink-auto-review`, इस bundle की अनोखी)। यह किसी अंतर्निहित सीट को ओवरशैडो नहीं करता।
 - **कोई HTTP रूट टकराव नहीं।** यह कोई `webServer` प्रीफ़िक्स पंजीकृत नहीं करता।
 - **कोई patch-लेयर टकराव नहीं।** बंडल patch केवल अपनी पंक्ति `insert` करता है; कभी किसी अंतर्निहित पंक्ति का `config` ओवरराइड नहीं करता।
 - **कोई वैश्विक परिवर्तन नहीं।** यह प्रोटोटाइप नहीं बदलता, `process.env` नहीं लिखता, और वैश्विक fetch dispatcher प्रतिस्थापित नहीं करता।
@@ -537,7 +537,7 @@ Shell नियंत्रण ऑपरेटर इस backend द्वार
 - `approval/request` — आधिकारिक approval श्रृंखला; बाद में `prepend` वाला मानव answerer अभी भी इस प्लगइन से पहले चल सकता है।
 - `tools/pre-execute` — वैकल्पिक supervision; यह श्रृंखला को लपेटता है और हर base `ask`/`deny`/`cancel` को बिना बदलाव लौटाता है।
 - `tools/post-execute` — also used by `cc-safety-net` (1576★).
-- **आधिकारिक Auto preset.** जब सत्र का permission preset आधिकारिक Auto हो, तो answerer सौंपता है: यह `permissionPresets.current(session) === 'auto'` पढ़ता है (सेवा तैयार न हो तो अंतिम `permission/preset` इवेंट पर fallback)। यह Auto समीक्षक के लिए प्रतिस्पर्धा नहीं करता; pre-execute supervision गेट भी Auto सत्रों को छोड़ता है। आधिकारिक Auto की पंक्ति `auto-review` है; इस bundle की `dsh-auto-review` है।
+- **आधिकारिक Auto preset.** जब सत्र का permission preset आधिकारिक Auto हो, तो answerer सौंपता है: यह `permissionPresets.current(session) === 'auto'` पढ़ता है (सेवा तैयार न हो तो अंतिम `permission/preset` इवेंट पर fallback)। यह Auto समीक्षक के लिए प्रतिस्पर्धा नहीं करता; pre-execute supervision गेट भी Auto सत्रों को छोड़ता है। आधिकारिक Auto की पंक्ति `auto-review` है; इस bundle की `perrylink-auto-review` है।
 
 स्थैतिक प्रमाण: इस रिपॉज़िटरी पर `dsh-plugin-doctor` के K10–K13 सभी `pass` हैं।
 

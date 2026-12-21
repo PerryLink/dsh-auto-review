@@ -51,13 +51,13 @@ dsh plugin --profile web add dsh-auto-review
 
    仅 `git` 渠道在隔离 `prepare` 构建时会拉入伴生 `dsh-eval` 依赖的 `koffi`/`node-pty`；若遇到 `ERR_PNPM_IGNORED_BUILDS`，请将 `dsh` CLI 打印的 `allowBuilds` 键加入该 profile 目录的 `pnpm-workspace.yaml` 后重试（`dsh` CLI 无 `approve-builds` 子命令）。
 
-   > **行 id 迁移说明：** bundle 行 id 已统一为 `dsh-auto-review`（早期为 `auto-review`），避免与官方 Auto 插件冲突；若旧 profile patch 仍指向 `auto-review` 请同步更新。`/auto-review` 命令名与服务名不变，可选 invariant 行为 `dsh-auto-review-invariant`。
+   > **行 id 迁移说明：** bundle 行 id 已统一为 `perrylink-auto-review`（此前为 `dsh-auto-review`，早期为 `auto-review`），避免与官方 Auto 插件冲突；若旧 profile patch 仍指向前述旧 id 请同步更新。`/auto-review` 命令名、包名与服务名不变，可选 invariant 行为 `dsh-auto-review-invariant`。
 
 2. **最小配置**（随附 patch 默认 AI 审查 `bash`、`write`、`pwsh`、`powershell`，其余工具含 `edit` 均委派给人类）：
 
    ```yaml
    - insert:
-       - id: dsh-auto-review
+       - id: perrylink-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -69,7 +69,7 @@ dsh plugin --profile web add dsh-auto-review
 3. **验证与卸载**：
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: perrylink-auto-review'
    # 会话内运行 /auto-review status 查看状态与累计统计
    # 卸载：dsh plugin --profile web remove dsh-auto-review
    ```
@@ -137,7 +137,7 @@ No recent denial #2 in this session (0 recorded).
 | `/auto-review` | 命令 | `on\|off\|status\|approve [n]` —— 持久会话覆盖、预算与累计统计 |
 | 拒绝理由注入 | 监听器 | `tools/post-execute` —— 将裁决 / fallback / `never` 理由反馈到被拒绝的工具结果 |
 | `tools/pre-execute` | 监听器（可选） | 预执行监督（`guardAutoAllowed`）：对宿主本会放行的调用做只否决复核 |
-| `plugins.row.config` | 客户端 | 五个 volatile 字段的实时设置页，key 为 `dsh-auto-review#dsh-auto-review` |
+| `plugins.row.config` | 客户端 | 五个 volatile 字段的实时设置页，key 为 `dsh-auto-review#perrylink-auto-review` |
 | `conversation.hero.options` | 客户端 | 空白会话的紧凑开关 |
 | `autoReview` | 会话投影 | 由仅日志的 `autoReview/*` 事件折叠而成 |
 | Web 审查面板 | 客户端 | 会话头部操作：开关、预算、统计、最近裁决、一次性批准 |
@@ -156,7 +156,7 @@ No recent denial #2 in this session (0 recorded).
 
 ## Web 审查面板
 
-在 Web GUI（web profile）中，客户端模块（由 `dsh.client` 自动发现）注册会话头部操作 **AI Review**、空白会话开关（`conversation.hero.options`）以及 Plugins 行实时设置页（`plugins.row.config`，可编辑默认开启、审查引擎、模型、模型提供商与预设五个 volatile 字段）。面板仅读取折叠后的 `autoReview` 会话投影，从不接收原始事件流；缺少会话投影能力时面板报告不可用，answerer 不受影响。
+在 Web GUI（web profile）中，客户端模块（由 `dsh.client` 自动发现）注册会话头部操作 **AI Review**、空白会话开关（`conversation.hero.options`）以及 Plugins 行实时设置页（`plugins.row.config`，可编辑默认开启、审查引擎、模型、模型提供商与预设五个 volatile 字段）。宿主提供当前 profile 的模型目录时，模型与提供商字段会用目录做分组选择；两者都保留继承选项，目录外的值或目录无法加载时仍可手动输入。预设与策略字段不变。面板仅读取折叠后的 `autoReview` 会话投影，从不接收原始事件流；缺少会话投影能力时面板报告不可用，answerer 不受影响。
 
 ## 实测数据
 

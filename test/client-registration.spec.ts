@@ -6,6 +6,8 @@
  * @module dsh-auto-review/test/client-registration.spec
  */
 
+import { readFileSync } from 'node:fs'
+import { parse } from 'yaml'
 import { describe, expect, it, vi } from 'vitest'
 import * as client from '../src/client/index.ts'
 
@@ -52,12 +54,13 @@ describe('client plugin registration', () => {
       remote: { commands: { execute } },
     }
     client.apply(fakeCtx as never)
+    expect(client.inject).not.toContain('remote.models')
     expect(registerLocale).toHaveBeenCalledWith('autoReviewPanel', expect.objectContaining({ en: expect.any(Object), zh: expect.any(Object) }))
     expect(registered).toHaveLength(3)
     const config = registered.find(entry => entry.options.name === 'plugins.row.config')
     expect(config?.options).toMatchObject({
       name: 'plugins.row.config',
-      key: 'dsh-auto-review#dsh-auto-review',
+      key: 'dsh-auto-review#perrylink-auto-review',
       locale: 'autoReviewPanel',
     })
     expect(config?.component).toBeTypeOf('function')
@@ -109,5 +112,39 @@ describe('client plugin registration', () => {
     const action = registered.find(entry => entry.options.name === 'conversation.session.header.actions')
     const face = action!.options.inject!('session-1')
     await expect(face.approve!(1)).rejects.toThrow(/boom: bad/u)
+  })
+})
+
+describe('row configuration slot identity', () => {
+  it('keys the registered row page to the row id the bundle patch actually declares', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { name: string }
+    const patch = parse(readFileSync('cordis.patch.yml', 'utf8')) as Array<{
+      insert?: Array<{ id?: unknown; name?: unknown }>
+    }>
+    const row = patch.flatMap(entry => entry.insert ?? []).find(entry => entry.name === pkg.name)
+    expect(row?.id).toBeTypeOf('string')
+
+    const registered: Registered[] = []
+    const dispose = (): void => undefined
+    client.apply({
+      effect(callback: () => unknown): () => void {
+        callback()
+        return dispose
+      },
+      get(key: string): unknown {
+        return key === 'slots' ? {
+          inject(_key: string, callback: () => unknown): () => void { callback(); return dispose },
+          register(options: unknown, component: unknown): () => void {
+            registered.push({ options: options as Registered['options'], component })
+            return dispose
+          },
+        } : undefined
+      },
+      locale: { register: () => undefined },
+      remote: {},
+    } as never)
+
+    const config = registered.find(entry => entry.options.name === 'plugins.row.config')
+    expect(config?.options.key).toBe(`${pkg.name}#${String(row?.id)}`)
   })
 })

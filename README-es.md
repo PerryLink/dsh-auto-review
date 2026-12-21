@@ -51,13 +51,13 @@ Cuando una acción cruza el límite del sandbox, `dsh-auto-review` entrega la de
 
    La compilación aislada de `prepare` del canal git necesita las claves `allowBuilds` que el CLI de `dsh` imprime para `dsh-auto-review`; cuando `dsh plugin add` se detiene en `ERR_PNPM_IGNORED_BUILDS` por `koffi` / `node-pty` (traídos por el harness de evaluación), ejecuta `pnpm approve-builds` para aprobar esos scripts de compilación.
 
-   > **Migración de row id (Unreleased):** la fila del bundle ahora es `dsh-auto-review` (antes `auto-review`) para no colisionar con la fila del plugin oficial Auto. Actualiza cualquier patch de perfil o override dirigido por id que aún nombre `auto-review`; el comando `/auto-review` y el nombre de servicio del plugin no cambian. La fila opcional de invariant es `dsh-auto-review-invariant`.
+   > **Migración de row id (Unreleased):** la fila del bundle ahora es `perrylink-auto-review` (antes `dsh-auto-review` y originalmente `auto-review`) para no colisionar con la fila del plugin oficial Auto. Actualiza cualquier patch de perfil o override dirigido por id que aún nombre esos ids anteriores; el comando `/auto-review`, el nombre del paquete y el nombre de servicio del plugin no cambian. La fila opcional de invariant es `dsh-auto-review-invariant`.
 
 2. **Configuración mínima** (funciona con los valores por defecto; el parche incluido revisa con IA `bash`, `write`, `pwsh` y `powershell`):
 
    ```yaml
    - insert:
-       - id: dsh-auto-review
+       - id: perrylink-auto-review
          name: dsh-auto-review
          config:
            toolsPolicy:
@@ -77,7 +77,7 @@ Cuando una acción cruza el límite del sandbox, `dsh-auto-review` entrega la de
 3. **Verifica que se monta**:
 
    ```sh
-   dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   dsh --profile web --dump-config | grep -A4 'id: perrylink-auto-review'
    ```
 
    ```
@@ -178,7 +178,7 @@ No recent denial #2 in this session (0 recorded).
         → approval/decided (session events, log-only, invariant-checked)
 ```
 
-**Orden de composición.** El answerer se registra en la cascada `approval/request` con `prepend: true`, así que la posición de la fila `dsh-auto-review` en el perfil no pone por sí sola a un answerer humano delante. Cordis 4.2 no tiene prioridad global: un listener registrado después con `prepend` puede envolverlo por fuera, y uno que ya arrancó no se cancela con una descarga posterior. Verifica el orden real con `dsh --profile <name> --dump-config`. El row id del bundle es `dsh-auto-review` (la fila del plugin oficial Auto es `auto-review`); el comando `/auto-review` no cambia.
+**Orden de composición.** El answerer se registra en la cascada `approval/request` con `prepend: true`, así que la posición de la fila `perrylink-auto-review` en el perfil no pone por sí sola a un answerer humano delante. Cordis 4.2 no tiene prioridad global: un listener registrado después con `prepend` puede envolverlo por fuera, y uno que ya arrancó no se cancela con una descarga posterior. Verifica el orden real con `dsh --profile <name> --dump-config`. El row id del bundle es `perrylink-auto-review` (la fila del plugin oficial Auto es `auto-review`); el comando `/auto-review` no cambia.
 
 ## Herramientas y superficies
 
@@ -188,7 +188,7 @@ No recent denial #2 in this session (0 recorded).
 | `/auto-review` | comando | `on\|off\|status\|approve [n]` — anulación durable por sesión, presupuestos y estadísticas acumuladas |
 | Inyección de razón de denegación | listener | `tools/post-execute` — razones de veredicto / fallback / `never` devueltas al resultado de la herramienta denegada |
 | `tools/pre-execute` | listener (opcional) | Supervisión preventiva (`guardAutoAllowed`): las llamadas base-allow se revisan como veto; un `ask`/`deny` posterior se devuelve sin cambios |
-| `plugins.row.config` | cliente | Página de ajustes para los cinco campos volátiles, key `dsh-auto-review#dsh-auto-review` |
+| `plugins.row.config` | cliente | Página de ajustes para los cinco campos volátiles, key `dsh-auto-review#perrylink-auto-review` |
 | `conversation.hero.options` | cliente | Interruptor compacto en una sesión en blanco |
 | `autoReview` | proyección de sesión | Plegada desde los eventos solo-registro `autoReview/*` |
 | Panel web de revisión | cliente | Acción en la cabecera de sesión: interruptor, presupuestos, estadísticas, veredictos recientes, aprobación de un solo uso |
@@ -213,7 +213,7 @@ Cómo está conectado:
 - La mitad del navegador es un **módulo cliente** (auto-descubierto desde la declaración `dsh.client`) registrado en el asiento `conversation.session.header.actions`.
 - No se necesitan filas de parche adicionales: el panel se carga siempre que el plugin esté instalado en un perfil cuya compilación web proporcione la capacidad de proyección de sesión (el perfil web lo hace). Sin esa capacidad, el panel se declara no disponible; el answerer no se ve afectado.
 
-La mitad del navegador también registra una página de configuración de fila (`plugins.row.config`, key `dsh-auto-review#dsh-auto-review`) para los cinco campos en vivo — activado por defecto, motor, modelo, proveedor del modelo y preset — y un interruptor compacto en el hero de una sesión en blanco (`conversation.hero.options`). La página escribe el override del perfil a través del servicio Settings del host y la siguiente revisión lo lee en vivo; la página auto-generada del host para la fila se suprime para que haya un solo editor.
+La mitad del navegador también registra una página de configuración de fila (`plugins.row.config`, key `dsh-auto-review#perrylink-auto-review`) para los cinco campos en vivo — activado por defecto, motor, modelo, proveedor del modelo y preset — y un interruptor compacto en el hero de una sesión en blanco (`conversation.hero.options`). La página escribe el override del perfil a través del servicio Settings del host y la siguiente revisión lo lee en vivo; la página auto-generada del host para la fila se suprime para que haya un solo editor. Cuando el host ofrece el catálogo de modelos activo del perfil, los campos de modelo y proveedor lo usan para la selección agrupada; ambos conservan una opción de heredar y la entrada manual sigue disponible para valores fuera del catálogo o cuando no se puede cargar. El preset y los campos de política no cambian.
 
 El panel lee solo valores completos de proyección — nunca recibe el flujo crudo de eventos de sesión.
 
@@ -422,7 +422,7 @@ Ejemplo (forma completa anotada: `fixtures/config/config-full.yaml`):
 
 ```yaml
 - insert:
-    - id: dsh-auto-review
+    - id: perrylink-auto-review
       name: dsh-auto-review
       config:
         toolsPolicy:
@@ -446,7 +446,7 @@ Ejemplo (forma completa anotada: `fixtures/config/config-full.yaml`):
 Pon la configuración en el `cordis.patch.yml` de tu perfil. Una **anulación dirigida por id reemplaza la fila de config entera**, así que reafirma cada clave que necesites — omitir `toolsPolicy` devuelve `bash`/`write` al valor por defecto del esquema, `human`, y el revisor deja de ejecutarse por completo:
 
 ```yaml
-- id: dsh-auto-review
+- id: perrylink-auto-review
   config:
     toolsPolicy:
       overrides: { bash: ai, write: ai }
@@ -526,7 +526,7 @@ Este plugin **no interfiere** con otros plugins, incluidos los de más estrellas
 
 - **Sin colisión de nombres de herramienta.** Todas las herramientas llevan espacio de nombres; ninguna ocupa un nombre desnudo ya perteneciente a una herramienta incluida u otro plugin.
 - **Sin colisión de clave de servicio.** Solo provee `autoReviewRuntime`; esa clave no es una costura incluida ni la provee ningún plugin de más estrellas.
-- **Sin asientos no documentados.** Solo registra los slots públicos documentados: `conversation.session.header.actions` (id `auto-review`), `conversation.hero.options` (id `auto-review`) y `plugins.row.config` (key `dsh-auto-review#dsh-auto-review`, única del bundle). No sombrea un asiento incluido.
+- **Sin asientos no documentados.** Solo registra los slots públicos documentados: `conversation.session.header.actions` (id `auto-review`), `conversation.hero.options` (id `auto-review`) y `plugins.row.config` (key `dsh-auto-review#perrylink-auto-review`, única del bundle). No sombrea un asiento incluido.
 - **Sin colisión de ruta HTTP.** No registra ningún prefijo `webServer`.
 - **Sin colisión en la capa de patch.** El patch del bundle solo hace `insert` de su propia fila; nunca sobrescribe el `config` de una fila incluida.
 - **Sin mutación global.** No parchea prototipos, ni reescribe `process.env`, ni reemplaza el dispatcher global de fetch.
@@ -537,7 +537,7 @@ Este plugin **no interfiere** con otros plugins, incluidos los de más estrellas
 - `approval/request` — la cadena oficial de aprobación; un answerer humano posterior con `prepend` aún puede ejecutarse antes de este plugin.
 - `tools/pre-execute` — supervisión opcional; envuelve la cadena y devuelve sin cambios todo `ask`/`deny`/`cancel` base.
 - `tools/post-execute` — also used by `cc-safety-net` (1576★).
-- **Preset oficial Auto.** El answerer delega cuando el preset de permisos de la sesión es el Auto oficial: lee `permissionPresets.current(session) === 'auto'` (con respaldo al último evento `permission/preset` si el servicio no está listo). No compite por el revisor Auto; la compuerta de supervisión pre-execute también omite las sesiones Auto. La fila oficial Auto es `auto-review`; la de este bundle es `dsh-auto-review`.
+- **Preset oficial Auto.** El answerer delega cuando el preset de permisos de la sesión es el Auto oficial: lee `permissionPresets.current(session) === 'auto'` (con respaldo al último evento `permission/preset` si el servicio no está listo). No compite por el revisor Auto; la compuerta de supervisión pre-execute también omite las sesiones Auto. La fila oficial Auto es `auto-review`; la de este bundle es `perrylink-auto-review`.
 
 Evidencia estática: `dsh-plugin-doctor` K10–K13 dan `pass` en todas las comprobaciones de este repositorio.
 
