@@ -19,6 +19,7 @@
     "access": "public"
   },
   "type": "module",
+  "icon": "./icon.svg",
   "main": "./lib/index.js",
   "types": "./lib/types/index.d.ts",
   "bin": {
@@ -68,6 +69,7 @@
     "README-hi.md",
     "LICENSE",
     "PRIVACY.md",
+    "docs/*.md",
     "docs/assets/*",
     "icon.svg",
     "icon.png",
@@ -156,18 +158,16 @@
   },
   "keywords": [
     "deepseek-harness",
-    "dsh",
     "dsh-plugin",
-    "cordis",
     "approval",
-    "auto-review",
     "second-model",
     "ai-safety",
     "sandbox",
     "subagent",
     "phocinae",
-    "decision-model",
-    "local-inference"
+    "local-inference",
+    "audit",
+    "fail-closed"
   ],
   "engines": {
     "node": ">=24.9.0 <25",
@@ -298,6 +298,5 @@
   "funding": {
     "type": "individual",
     "url": "https://github.com/sponsors/PerryLink"
-  },
-  "icon": "icon.svg"
+  }
 }
