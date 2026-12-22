@@ -49,7 +49,7 @@ if (source === undefined) process.exit(1)
 const expectedSections = sectionCount(source)
 const expectedKeys = configKeysOf(source)
 
-for (let index = 1; index < FILES.length; index++) {
+for (let index = 0; index < FILES.length; index++) {
   const file = FILES[index]
   const text = contents[index]
   if (text === undefined || text === '') continue

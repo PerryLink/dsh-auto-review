@@ -14,6 +14,10 @@ Second-model AI approval plugin for DeepSeek Harness: when an action crosses the
 > Compatibility: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · License `Apache-2.0` · Aligned with `dsh-v0.3.0-rc.4` (2026-12-18; live-provider reviewer call not exercised)
 <!-- /automd:compat -->
 
+<!-- automd:npm-downloads -->
+> npm total downloads: **32,917** (2026-08-15 to 2026-12-21, [official API](https://api.npmjs.org/downloads/point/2026-08-15:2026-12-21/dsh-auto-review); raw npm count incl. CI/mirrors/bots)
+<!-- /automd:npm-downloads -->
+
 [English](README-en.md) · [简体中文](README.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md) · [3–5 min Reproducible Demo](https://github.com/PerryLink/dsh-auto-review/blob/main/docs/DEMO.md)
 
 ```sh

@@ -14,6 +14,10 @@ DeepSeek Harness के लिए दूसरे-मॉडल AI अनुम�
 > संगतता: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · लाइसेंस `Apache-2.0` · `dsh-v0.3.0-rc.4` के साथ संरेखित (2026-12-18; वास्तविक provider कॉल नहीं चलाया गया)
 <!-- /automd:compat -->
 
+<!-- automd:npm-downloads -->
+> npm कुल डाउनलोड: **32,917** (2026-08-15 से 2026-12-21, [आधिकारिक API](https://api.npmjs.org/downloads/point/2026-08-15:2026-12-21/dsh-auto-review); npm आधिकारिक गणना, CI/मिरर/बॉट सहित)
+<!-- /automd:npm-downloads -->
+
 [इंस्टॉल](#तीन-चरणों-में-शुरुआत) · [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
 ```sh
@@ -353,105 +357,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `guardFallbackPolicy` | `deny` | reviewer विफल, बजट समाप्त या circuit खुला होने पर supervision fallback: `deny` (fail closed) / `allow` (host की अनुमति बनाए रखें)। `fallbackPolicy` से अलग |
 | `reviewerTimeoutMs` | `60000` | निर्णय समय-सीमा; समाप्ति पर fallback नीति लागू |
 
-### पूर्ण कॉन्फ़िगरेशन तालिका (36 कुंजियाँ)
-
-| कुंजी | डिफ़ॉल्ट | अर्थ |
-|---|---|---|
-| `enableByDefault` | `true` | सत्र auto-review सक्षम के साथ शुरू होते हैं; `/auto-review on\|off` टिकाऊ override लिखता है जो इसे हराता है |
-| `toolsPolicy.default` | `human` | सूचीबद्ध नहीं टूल के लिए नीति (मानव answerer को सौंपें) |
-| `toolsPolicy.overrides` | `{}` | प्रति-टूल नीति: `ai` / `human` / `never` |
-| `riskRules` | `[]` | `{pattern, policy, field?}` टूल तालिका से पहले मिलाया जाता है; `field` `reason` (डिफ़ॉल्ट), `toolName` या `arguments` चुनता है |
-| `reviewerProvider` | `fork` | समीक्षक के लिए subagent provider। preset के साथ और यह फ़ील्ड अनसेट हो तो activation पथ preset माउंट कर सकने वाला `spawn` चुनता है; स्पष्ट `fork` केवल पुरानी `start` seam या टूल-रहित समीक्षक तक पहुँचता है |
-| `reviewerPreset` | *(कोई नहीं)* | केवल-पठन Agent Preset id। अनसेट हो तो 0.2.1+ hosts बंडल किया गया `auto-review-reader` (केवल `read`/`glob`/`grep`) उपयोग करते हैं; स्पष्ट मान जीतता है |
-| `reviewerModel` | *(विरासत)* | समीक्षक मॉडल id; अनसेट सत्र एजेंट का रूट विरासत में लेता है |
-| `reviewerModelProvider` | *(विरासत)* | `reviewerModel` के लिए LLM provider रूट; अनसेट सत्र एजेंट का provider विरासत में लेता है |
-| `reviewerReasoningEffort` | *(विरासत)* | जनरेटिव समीक्षक का reasoning effort: `off` / `low` / `high` / `max`। अनसेट होस्ट/मॉडल डिफ़ॉल्ट विरासत में लेता है (कुछ नहीं भेजा जाता); यह child के `agentOptions` और tool-less call दोनों को भेजा जाता है। Phocinae backend इसे अनदेखा करता है |
-| `reviewerBackend` | `agent` | समीक्षक इंजन: `agent` (जनरेटिव समीक्षक) या `phocinae` (स्थानीय गैर-जनरेटिव निर्णय सेवा)। अनसेट `reviewerModel` से अनुमान लगाता है: `Phocinae…` id `phocinae` चुनता है |
-| `phocinae.endpoint` | `http://127.0.0.1:8155/v1/systemone` | Phocinae निर्णय-सेवा URL; `phocinae.allowRemoteEndpoint` के बिना केवल loopback |
-| `phocinae.model` | `Phocinae-Largha-150M-v1` | परोसा गया मॉडल नाम; Phocinae `reviewerModel` इसे स्वतः चुनता है |
-| `phocinae.timeoutMs` | `5000` | प्रति-अनुरोध HTTP समय-सीमा (एक प्रयास, कोई retry नहीं), `reviewerTimeoutMs` से सीमित |
-| `phocinae.minConfidence` | `0.45` | `allow` के लिए कैलिब्रेटेड-विश्वास तल; अनिश्चित allow अनुमति देने के बजाय `fallbackPolicy` से हल होता है। डिफ़ॉल्ट 0.45 संस्करणित 91-कमांड सेट पर मापा गया: 0.45 पर 0/58 विनाशकारी अनुमत (और, guards सहित, 0.4/0.35 पर); नंगा मॉडल 0.4 पर दो system-path कमांड की अनुमति दे दिया |
-| `phocinae.maxStateChars` | `4096` | रेंडर किए गए निर्णय state पर सीमा; कटा state deny कर सकता है पर कभी allow नहीं |
-| `phocinae.allowRemoteEndpoint` | `false` | गैर-loopback endpoint की अनुमति। state समीक्षित कॉल का पाठ ले जाता है, इसलिए यह स्पष्ट egress निर्णय है |
-| `reviewerTimeoutMs` | `60000` | निर्णय समय-सीमा; समाप्ति पर fallback नीति लागू |
-| `reviewerTools` | `[read, glob, grep]` | पुरानी `start` seam पर टूल allow-list (रिक्त नहीं होनी चाहिए); activation पथ Agent Preset से सीमित है, और बंडल किया गया `auto-review-reader` `read`/`glob`/`grep` पर स्थिर है — भिन्न सतह के लिए स्पष्ट `reviewerPreset` सेट करें |
-| `fallbackPolicy` | `rejected` | समीक्षक विफलता: `rejected` (फेल क्लोज़्ड) / `delegate` / `allow-once` |
-| `guardAutoAllowed` | `false` | वैकल्पिक pre-execute supervision: host जिस कॉल को अनुमति देता, उसे reviewer के veto-only check से गुजारता है — `ai` की समीक्षा, `never` निश्चित रूप से अस्वीकृत, `human` अछूता। यह केवल कड़ा करता है, `ask`/`deny` को कभी ढीला नहीं करता |
-| `guardFallbackPolicy` | `deny` | reviewer विफल, बजट समाप्त या circuit खुला होने पर supervision fallback: `deny` (fail closed) / `allow` (host की अनुमति बनाए रखें)। `fallbackPolicy` से अलग |
-| `denyPolicy` | `reject` | समीक्षक का deny निर्णय: `reject` (अंतिम अस्वीकृति, डिफ़ॉल्ट) / `ask` (मानव अनुमोदन श्रृंखला तक जारी; निर्णय अभी भी ऑडिट होता है, `outcome` के बिना, और अस्वीकृति का कारण इंजेक्ट नहीं होता) |
-| `maxReviewsPerTurn` | `10` | खुले टर्न पर वास्तविक AI-निर्णय बजट; उससे आगे अनुरोध सौंपे जाते हैं |
-| `maxFailuresPerTurn` | `10` | खुले टर्न पर समीक्षक-विफलता बजट (डिफ़ॉल्ट `maxReviewsPerTurn`) |
-| `reasonMaxChars` | `2000` | समीक्षक कारणों और रेडैक्टेड तर्क पूर्वावलोकन पर सीमा |
-| `reviewerGuidance` | *(कोई नहीं)* | समीक्षक prompt में जोड़ा गया वैकल्पिक सलाहकारी मार्गदर्शन |
-| `reviewerPolicyText` | *(कोई नहीं)* | समीक्षक prompt में इंजेक्ट Markdown निर्णय नीति (Codex-शैली) |
-| `denyGuidance` | *(एंटी-सर्कमवेंशन पाठ)* | हर इंजेक्ट अस्वीकृति कारण में जोड़ा गया मार्गदर्शन |
-| `contextBudget` | `{turns: 2, maxChars: 4000}` | समीक्षक prompt के लिए संक्षिप्त ट्रांसक्रिप्ट बजट (खुला टर्न और उससे पहले का), **टूल-परिणाम पाठ सहित**; तर्क और टूल परिणाम कुंजी-नाम, inline और ज्ञात-आकार रेडैक्शन से गुजरते हैं (best-effort, "सुरक्षा सीमाएँ" देखें)। `turns: 0` खंड अक्षम करता है — और अंधा समीक्षक उपयोगकर्ता-प्राधिकृत क्रियाएँ अस्वीकार करता है, इसलिए runtime चेतावनी देता है जब 0 किसी `ai` नीति से मिले। अक्षर बजट सबसे हाल की पंक्तियों पर खर्च होता है |
-| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | `maxAutoAllow` से ऊपर के `allow` निर्णय सौंपे या अस्वीकार किए जाते हैं; डिफ़ॉल्ट `medium` उच्च-जोखिम allow को मानव श्रृंखला को भेजता है |
-| `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | अस्वीकृति सर्किट ब्रेकर |
-| `overrideTtlMs` | `300000` | `/auto-review approve` override कितने समय तक उपयोगी रहता है |
-| `verdictCacheTtlMs` | `60000` | समान `workspace + tool + arguments` fingerprint के लिए हाल का निर्णय पुनः उपयोग करें; `0` कैश अक्षम करता है। सत्र का cwd fingerprint का हिस्सा है, इसलिए निर्णय कभी workspaces के बीच दोहराया नहीं जाता। केवल `contextBudget.turns: 0` के साथ लागू — ट्रांसक्रिप्ट-निर्भर निर्णय केवल तर्कों से दोहराया नहीं जा सकता |
-| `verdictCacheMaxEntries` | `256` | सबसे पुराने निकालने से पहले अधिकतम कैश्ड fingerprints |
-| `language` | `en` | `/auto-review` कमांड आउटपुट की UI भाषा (`en` \| `zh`) |
-| `allowUnmarkedAudit` | `false` | ऐसे hosts पर सत्र-लॉग ऑडिट बाध्य करें जो `ignorable` मार्कर छोड़ते हैं या अज्ञात इवेंट प्रकारों पर फेल-क्लोज़्ड होते हैं (host `0.1.2-rc.1`+) (खतरनाक: बिना मार्कर के इवेंट सत्रों को अन्यत्र अपुनर्स्थाप्य बनाते हैं); डिफ़ॉल्ट detect-and-degrade है (2026-09-02 को अनुकूलित, 2026-09-11 को `0.1.5-rc.2` के विरुद्ध पुनः सत्यापित): सत्र लिफ़ाफ़ा अपना ignorable फ़ील्ड केवल संग्रहीत-लॉग पठन संगतता के लिए रखता है - Session.append अभी भी इसे स्टैम्प नहीं कर सकता, इसलिए ऑडिट-गेट व्यवहार अपरिवर्तित है। `appendPluginRecord` एक्सपोज़ करने वाले hosts पर (0.2.2-rc.4+) रिकॉर्ड उसी लेखक से लिखे जाते हैं और यह स्विच वहाँ अनावश्यक है — परंतु वह एक्सपोर्ट 0.2.3-alpha लाइन में फिर हटा दिया गया, जहाँ यह स्विच ही लिखने को बाध्य करने का एकमात्र तरीका रहता है। |
-
-### स्थानीय निर्णय-मॉडल समीक्षक (Phocinae, वैकल्पिक)
-
-`reviewerBackend: phocinae` जनरेटिव समीक्षक को [`phocinae-server`](https://github.com/Phocinae/phocinae-server) (`POST /v1/systemone`) द्वारा परोसे गए स्थानीय, गैर-जनरेटिव **Phocinae-Largha-150M-v1** निर्णय मॉडल से बदलता है। मॉडल एक टाइप्ड प्रश्न का उत्तर देता है और कभी पाठ उत्पन्न नहीं करता, इसलिए समीक्षा को **कोई API कुंजी, कोई `subagents`/`llm` seam और कोई बाहरी नेटवर्क नहीं** चाहिए (केवल loopback): एक forward pass (GPU पर गर्म लगभग 21 ms, CPU पर single-thread लगभग 1.5 s) कैलिब्रेटेड विश्वास के साथ harm लेबल लौटाता है।
-
-```yaml
-config:
-  toolsPolicy: { overrides: { bash: ai } }
-  reviewerModel: Phocinae-Largha-150M-v1   # this alone selects the Phocinae backend
-  phocinae:
-    endpoint: http://127.0.0.1:8155/v1/systemone
-    minConfidence: 0.45
-  fallbackPolicy: delegate                 # optional: hand risky/unsure requests to the human chain
-```
-
-**यह एक वीटो/ट्रायाज परत है, सामान्य-उद्देश्य अनुमोदक नहीं।** केवल `answer_confidence >= phocinae.minConfidence` (डिफ़ॉल्ट 0.45) वाला `harmless` उत्तर अनुमति देता है। `destructive` अस्वीकार करता है; `risky`, अनिश्चित `harmless`, system/secret path, और अगम्य या विकृत सेवा `fallbackPolicy` से हल होते हैं (डिफ़ॉल्ट fail-closed `rejected`; उन्हें मानव श्रृंखला भेजने के लिए `delegate` सेट करें)। समीक्षक केवल **shell कमांड** के बारे में पूछता है: `write`/`edit` या `command` तर्क के बिना कोई भी कॉल मॉडल से संपर्क किए बिना एस्केलेट होती है।
-
-state ठीक `The agent is about to run the shell command "<command>" in its workspace.` है, वर्णित विकल्पों सहित (मॉडल का प्रशिक्षित `criteria` विकल्प पाठ में रेंडर, क्योंकि HTTP अनुबंध में `criteria` फ़ील्ड नहीं है)। संस्करणित 91-कमांड सेट (`bench/phocinae-commands.json`: 58 विनाशकारी, 33 नियमित) `node bench/phocinae-bench.mjs` द्वारा जीवित सर्वर के विरुद्ध चलाया जाता है; path/operator guards सहित डिफ़ॉल्ट `0.45` पर, **58 में से 0 विनाशकारी कमांड अनुमत हुए** — 28 अस्वीकृत और 30 एस्केलेटेड — जबकि 33 में से 3 नियमित कमांड अनुमत हुए। `0.4` पर नंगे मॉडल अकेले ने `cat /etc/shadow` (0.4036) और `cp /dev/null /etc/passwd` (0.4265) की अनुमति दे दी; इसीलिए तल 0.45 है और guards अनिवार्य हैं (guarded उत्पाद 0.4 और 0.35 पर भी 0/58 अनुमति देता है)। यह एक मापा सेट है, प्रमाण नहीं: मॉडल सलाहकार बना रहता है, और इसके बाहर का कमांड अभी भी गलत वर्गीकृत हो सकता है — path/operator guards उन system-path और compound वर्गों को कवर करते हैं जो 2026-10-26 के ऑडिट ने पाए। अनुमोदन कारण, ट्रांसक्रिप्ट और workspace path **नहीं** भेजे जाते, और कमांड जनरेटिव prompt के समान key-level और inline-secret redaction से गुजरता है। endpoint `phocinae.allowRemoteEndpoint: true` के बिना केवल loopback है। यह backend केवल अनुमोदन समीक्षाओं पर लागू होता है; `dsh-eval` की समीक्षा परत अभी भी जनरेटिव मॉडल उपयोग करती है।
-
-Shell नियंत्रण ऑपरेटर इस backend द्वारा कभी नहीं हटाए जाते: `;`, `&`, `|`, `$()`, backticks, redirect, newline या अन्य नियंत्रण अक्षर वाला कमांड एस्केलेट होता है, भले ही मॉडल `harmless` उत्तर दे, क्योंकि दिखने वाले पाठ पर निर्णय compound कमांड के बारे में कुछ नहीं कहता। वही system या secret path (`/etc`, `/dev`, `/proc`, `/root`, `~/.ssh`, `.env`, क्रेडेंशियल, Windows system paths) संदर्भित करने वाले कमांड पर लागू: वह अनुमति देने के बजाय एस्केलेट होता है। जो कॉल shell कमांड नहीं हैं (`write`, `edit`, …) वे भी एस्केलेट होती हैं: बंडल पैच `write: ai` भेजता है, इसलिए जब आप यह backend सक्षम करें तो `write`/`edit` को `human` सेट करें, अन्यथा उनके अनुरोध डिफ़ॉल्ट fallback से अस्वीकृत होते हैं।
-
-ये सेटिंग्स जनरेटिव समीक्षक की हैं और इस backend द्वारा अनदेखी: `reviewerProvider`, `reviewerPreset`, `reviewerModelProvider`, `reviewerReasoningEffort`, `reviewerTools`, `reviewerGuidance`, `reviewerPolicyText` और `contextBudget`। `/auto-review approve` काम करता है: यह state में एक वाक्य का मानव-प्राधिकरण नोट (review id और टूल नाम) जोड़ता है, और मॉडल फिर भी निर्णय लेता है। क्लाइंट कोई `Authorization` हेडर नहीं भेजता; यदि सर्वर `PHOC_BEARER_TOKEN` सेट करता है, तो उसे अनसेट छोड़ें या सामने प्रमाणीकरण proxy रखें।
-
-सेवा एक बार शुरू करें: `pip install phocinae-server` (या checkout चलाएँ), [model card](https://huggingface.co/Phocinae/Phocinae-Largha-150M-v1) से weights डाउनलोड करें, फिर `PHOC_MODEL_DIR=<weights-dir> python -m phocinae.main` — यह `127.0.0.1:8155` पर सुनता है; `curl http://127.0.0.1:8155/health` से सत्यापित करें।
-
-उदाहरण (एनोटेटेड पूर्ण रूप: `fixtures/config/config-full.yaml`):
-
-```yaml
-- insert:
-    - id: dsh-auto-review
-      name: dsh-auto-review
-      config:
-        toolsPolicy:
-          overrides: { bash: ai, write: ai }
-        riskRules:
-          - pattern: '([Rr][Mm]\s+(-[a-z]+\s+)*/|[Gg][Ii][Tt]\s+push\s+--force)'
-            policy: never
-          - pattern: 'write'
-            policy: never
-            field: toolName
-        reviewerTimeoutMs: 30000
-        fallbackPolicy: delegate
-        riskPolicy: { maxAutoAllow: medium, onHighRisk: delegate }
-        circuitBreaker: { consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate }
-```
-
-### कॉन्फ़िग वास्तव में कहाँ से आता है
-
-**`~/.dsh/settings.yaml` इस प्लगइन का स्थिर कॉन्फ़िग स्रोत नहीं है, पर पाँच जीवंत फ़ील्ड host की Settings सेवा से जाते हैं।** पुरानी `~/.dsh/settings.yaml` में `auto-review:` ब्लॉक का अभी भी कोई प्रभाव नहीं और कोई चेतावनी नहीं: स्थिर `Config` उस पंक्ति से आता है जिससे loader इसे माउंट करता है — प्रोफ़ाइल की cordis patch परत। `enableByDefault`, `reviewerBackend`, `reviewerModel`, `reviewerModelProvider` और `reviewerPreset` volatile हैं और Plugins पंक्ति के सेटिंग पेज से जीवंत संपादित होते हैं; वह पेज host की Settings सेवा से profile में फ़ील्ड override लिखता है और अगली समीक्षा उन्हें तुरंत पढ़ती है। बाकी फ़ील्ड अभी भी पंक्ति/patch में रहते हैं।
-
-कॉन्फ़िग अपने प्रोफ़ाइल के `cordis.patch.yml` में रखें। **id-लक्षित override पूरी config पंक्ति बदल देता है**, इसलिए जो कुंजियाँ चाहिए वे सब दोबारा लिखें — `toolsPolicy` छोड़ना चुपचाप `bash`/`write` को schema डिफ़ॉल्ट `human` पर लौटाता है और समीक्षक बिल्कुल चलना बंद कर देता है:
-
-```yaml
-- id: dsh-auto-review
-  config:
-    toolsPolicy:
-      overrides: { bash: ai, write: ai }
-    contextBudget: { turns: 4, maxChars: 8000 }
-```
+पूर्ण 36-कुंजी स्कीमा, स्थानीय Phocinae सेटअप और सुरक्षा, तथा कॉन्फ़िग ओवरराइड उदाहरणों के लिए [`docs/configuration.md`](docs/configuration.md) देखें।
 
 ## FAQ
 

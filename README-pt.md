@@ -14,6 +14,10 @@ Aprovação por segundo modelo de IA para o DeepSeek Harness: quando uma ação 
 > Compatibilidade: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Licença `Apache-2.0` · Alinhado com `dsh-v0.3.0-rc.4` (2026-12-18; chamada real a um provider não executada)
 <!-- /automd:compat -->
 
+<!-- automd:npm-downloads -->
+> Downloads acumulados no npm: **32,917** (2026-08-15 a 2026-12-21, [API oficial](https://api.npmjs.org/downloads/point/2026-08-15:2026-12-21/dsh-auto-review); contagem bruta do npm incl. CI/espelhos/bots)
+<!-- /automd:npm-downloads -->
+
 [Instalar](#instalação-em-três-passos) · [Configuração](#configuração) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
 ```sh
@@ -353,105 +357,7 @@ Chaves mais usadas:
 | `guardFallbackPolicy` | `deny` | Fallback da supervisão quando o revisor falha, o orçamento acaba ou o circuito está aberto: `deny` (falha fechada) / `allow` (mantém a permissão do host). Separado de `fallbackPolicy` |
 | `reviewerTimeoutMs` | `60000` | Prazo do veredito; na expiração a política de fallback se aplica |
 
-### Tabela de configuração completa (36 chaves)
-
-| Chave | Padrão | Significado |
-|---|---|---|
-| `enableByDefault` | `true` | Sessões começam com auto-review habilitado; `/auto-review on\|off` grava um override durável que vence isto |
-| `toolsPolicy.default` | `human` | Política para ferramentas não listadas (delegar ao answerer humano) |
-| `toolsPolicy.overrides` | `{}` | Política por ferramenta: `ai` / `human` / `never` |
-| `riskRules` | `[]` | `{pattern, policy, field?}` casado antes da tabela de ferramentas; `field` seleciona `reason` (padrão), `toolName` ou `arguments` |
-| `reviewerProvider` | `fork` | Provider de subagente do revisor. Com um preset e este campo não definido, a rota activation escolhe o `spawn` capaz de montá-lo; um `fork` explícito só alcança a seam `start` antiga ou o revisor sem ferramentas |
-| `reviewerPreset` | *(nenhum)* | Id de Agent Preset somente-leitura. Não definido, hosts 0.2.1+ usam o incluído `auto-review-reader` (só `read`/`glob`/`grep`); um valor explícito vence |
-| `reviewerModel` | *(herdado)* | Id do modelo revisor; não definido herda a rota do agente da sessão |
-| `reviewerModelProvider` | *(herdado)* | Rota de provider LLM para `reviewerModel`; não definida herda o provider do agente da sessão |
-| `reviewerReasoningEffort` | *(herdado)* | Esforço de raciocínio do revisor generativo: `off` / `low` / `high` / `max`. Não definido herda o padrão do host/modelo (nada é enviado); é encaminhado tanto para `agentOptions` do filho quanto para a chamada sem ferramentas. O backend Phocinae o ignora |
-| `reviewerBackend` | `agent` | Motor do revisor: `agent` (o revisor generativo) ou `phocinae` (o serviço local de decisão não-generativo). Não definido infere por `reviewerModel`: um id `Phocinae…` seleciona `phocinae` |
-| `phocinae.endpoint` | `http://127.0.0.1:8155/v1/systemone` | URL do serviço de decisão Phocinae; apenas loopback salvo `phocinae.allowRemoteEndpoint` |
-| `phocinae.model` | `Phocinae-Largha-150M-v1` | Nome do modelo servido; um `reviewerModel` Phocinae o seleciona automaticamente |
-| `phocinae.timeoutMs` | `5000` | Prazo HTTP por requisição (uma tentativa, sem retry), limitado por `reviewerTimeoutMs` |
-| `phocinae.minConfidence` | `0.45` | Piso de confiança calibrada para um `allow`; um allow inseguro resolve por `fallbackPolicy` em vez de conceder. O padrão 0.45 é medido no conjunto versionado de 91 comandos: 0/58 destrutivos permitidos em 0.45 (e, com as guardas, em 0.4/0.35); o modelo nu em 0.4 permitiu dois comandos de caminho de sistema |
-| `phocinae.maxStateChars` | `4096` | Teto do estado de decisão renderizado; um estado truncado pode negar mas nunca permitir |
-| `phocinae.allowRemoteEndpoint` | `false` | Permite endpoint não-loopback. O estado carrega o texto da chamada revisada, então isto é uma decisão explícita de egresso |
-| `reviewerTimeoutMs` | `60000` | Prazo do veredito; na expiração a política de fallback se aplica |
-| `reviewerTools` | `[read, glob, grep]` | Allow-list de ferramentas na seam `start` antiga (deve ser não vazia); a rota activation é limitada por um Agent Preset, e o incluído `auto-review-reader` é fixo em `read`/`glob`/`grep` — use um `reviewerPreset` explícito para outra superfície |
-| `fallbackPolicy` | `rejected` | Falha do revisor: `rejected` (falha fechada) / `delegate` / `allow-once` |
-| `guardAutoAllowed` | `false` | Supervisão pré-execução opcional: uma chamada que o host permitiria passa pelo revisor como veto — `ai` é revisado, `never` é negado deterministicamente, `human` fica intacto. Só endurece, nunca relaxa `ask`/`deny` |
-| `guardFallbackPolicy` | `deny` | Fallback da supervisão quando o revisor falha, o orçamento acaba ou o circuito está aberto: `deny` (falha fechada) / `allow` (mantém a permissão do host). Separado de `fallbackPolicy` |
-| `denyPolicy` | `reject` | Veredito de negação do revisor: `reject` (rejeição final, padrão) / `ask` (segue para a cadeia de aprovação humana; o veredito continua auditado, sem `outcome`, e o motivo da negação não é injetado) |
-| `maxReviewsPerTurn` | `10` | Orçamento real de vereditos de IA por turno aberto; além disso, requisições delegam |
-| `maxFailuresPerTurn` | `10` | Orçamento de falhas do revisor por turno aberto (padrão: `maxReviewsPerTurn`) |
-| `reasonMaxChars` | `2000` | Teto para motivos do revisor e a prévia de argumentos redigidos |
-| `reviewerGuidance` | *(nenhum)* | Orientação consultiva opcional anexada ao prompt do revisor |
-| `reviewerPolicyText` | *(nenhum)* | Política de julgamento em Markdown injetada no prompt do revisor (estilo Codex) |
-| `denyGuidance` | *(texto anti-contorno)* | Orientação anexada a todo motivo de negação injetado |
-| `contextBudget` | `{turns: 2, maxChars: 4000}` | Orçamento de transcrição compacta para o prompt do revisor (o turno aberto mais o anterior), **incluindo o texto dos resultados de ferramentas**; argumentos e resultados passam redação por chave, inline e por formas conhecidas (melhor esforço, ver "Limites de segurança"). `turns: 0` desabilita a seção — e um revisor cego nega ações autorizadas pelo usuário, então o runtime avisa quando 0 encontra uma política `ai`. O orçamento de caracteres é gasto nas linhas mais recentes |
-| `riskPolicy` | `{maxAutoAllow: medium, onHighRisk: delegate}` | Vereditos `allow` acima de `maxAutoAllow` delegam ou negam; o padrão `medium` manda allows de risco alto para a cadeia humana |
-| `circuitBreaker` | `{consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate}` | Disjuntor de rejeições |
-| `overrideTtlMs` | `300000` | Por quanto tempo um override `/auto-review approve` permanece utilizável |
-| `verdictCacheTtlMs` | `60000` | Reusa um veredito recente para um fingerprint idêntico de `workspace + tool + arguments`; `0` desabilita o cache. O cwd da sessão faz parte do fingerprint, então um veredito nunca é reproduzido entre workspaces. Só se aplica com `contextBudget.turns: 0` — um veredito dependente de transcrição não é reproduzível só pelos argumentos |
-| `verdictCacheMaxEntries` | `256` | Máximo de fingerprints em cache antes da evicção do mais antigo |
-| `language` | `en` | Idioma da UI da saída do comando `/auto-review` (`en` \| `zh`) |
-| `allowUnmarkedAudit` | `false` | Força auditoria no log de sessão em hosts que descartam o marcador `ignorable` ou falham fechado em tipos de evento desconhecidos (host `0.1.2-rc.1`+) (perigoso: eventos sem marcador tornam sessões irrecuperáveis em outros lugares); o padrão é detectar-e-degradar (adaptado 2026-09-02, re-verificado contra `0.1.5-rc.2` em 2026-09-11): o envelope de sessão mantém seu campo ignorable apenas para compatibilidade de leitura de logs armazenados - Session.append ainda não consegue estampá-lo, então o comportamento do gate de auditoria não muda. Em hosts que expõem `appendPluginRecord` (0.2.2-rc.4+) os registros vão por esse gravador e esta chave é desnecessária lá — mas essa exportação sumiu de novo na linha 0.2.3-alpha, onde a chave continua sendo a única forma de forçar gravações. |
-
-### Revisor por modelo de decisão local (Phocinae, opcional)
-
-`reviewerBackend: phocinae` troca o revisor generativo pelo modelo de decisão local e não-generativo **Phocinae-Largha-150M-v1** servido por [`phocinae-server`](https://github.com/Phocinae/phocinae-server) (`POST /v1/systemone`). O modelo responde uma pergunta tipada e nunca gera texto, então uma revisão precisa de **nenhuma chave de API, nenhuma seam `subagents`/`llm` e nenhuma rede externa** (apenas loopback): um forward pass (≈21 ms aquecido numa GPU, ≈1,5 s single-thread em CPU) devolve um rótulo de dano com confiança calibrada.
-
-```yaml
-config:
-  toolsPolicy: { overrides: { bash: ai } }
-  reviewerModel: Phocinae-Largha-150M-v1   # this alone selects the Phocinae backend
-  phocinae:
-    endpoint: http://127.0.0.1:8155/v1/systemone
-    minConfidence: 0.45
-  fallbackPolicy: delegate                 # optional: hand risky/unsure requests to the human chain
-```
-
-**É uma camada de veto/triagem, não um aprovador de propósito geral.** Só uma resposta `harmless` com `answer_confidence >= phocinae.minConfidence` (padrão 0.45) permite. `destructive` nega; `risky`, um `harmless` inseguro, um caminho de sistema/segredo, e um serviço inalcançável ou malformado resolvem por `fallbackPolicy` (padrão fail-closed `rejected`; defina `delegate` para enviá-los à cadeia humana). O revisor só pergunta sobre **comandos shell**: um `write`/`edit` ou qualquer outra chamada sem argumento `command` escala sem contatar o modelo.
-
-O estado é exatamente `The agent is about to run the shell command "<command>" in its workspace.` com opções descritas (o `criteria` treinado do modelo renderizado no texto das opções, porque o contrato HTTP não tem campo `criteria`). O conjunto versionado de 91 comandos (`bench/phocinae-commands.json`: 58 destrutivos, 33 rotineiros) é rodado por `node bench/phocinae-bench.mjs` contra um servidor vivo; com as guardas de caminho/operador no padrão `0.45`, **0 dos 58 comandos destrutivos foram permitidos** — 28 negados e 30 escalados — enquanto 3 dos 33 comandos rotineiros foram permitidos. Em `0.4` o modelo nu sozinho permitiu `cat /etc/shadow` (0.4036) e `cp /dev/null /etc/passwd` (0.4265); é por isso que o piso é 0.45 e as guardas são obrigatórias (o produto com guardas ainda permite 0/58 em 0.4 e 0.35). Este é um conjunto medido, não uma prova: o modelo permanece consultivo, e um comando fora dele ainda pode ser mal classificado — as guardas de caminho/operador cobrem as classes de caminho de sistema e compostos que a auditoria de 2026-10-26 encontrou. O motivo da aprovação, a transcrição e o caminho do workspace **não** são enviados, e o comando passa pela mesma redação de nível de chave e de segredo inline do prompt generativo. O endpoint é apenas loopback salvo `phocinae.allowRemoteEndpoint: true`. O backend se aplica apenas a revisões de aprovação; a camada de revisão do `dsh-eval` continua usando um modelo generativo.
-
-Operadores de controle de shell nunca são liberados por este backend: um comando contendo `;`, `&`, `|`, `$()`, backticks, um redirecionamento, uma nova linha ou outro caractere de controle escala mesmo quando o modelo responde `harmless`, porque um veredito sobre o texto visível não diz nada sobre um comando composto. O mesmo vale para um comando que referencia um caminho de sistema ou segredo (`/etc`, `/dev`, `/proc`, `/root`, `~/.ssh`, `.env`, credenciais, caminhos de sistema do Windows): ele escala em vez de permitir. Chamadas que não são comandos shell (`write`, `edit`, …) também escalam: o patch embutido envia `write: ai`, então defina `write`/`edit` como `human` quando habilitar este backend, ou suas requisições são rejeitadas pelo fallback padrão.
-
-Estes ajustes pertencem ao revisor generativo e são ignorados por este backend: `reviewerProvider`, `reviewerPreset`, `reviewerModelProvider`, `reviewerReasoningEffort`, `reviewerTools`, `reviewerGuidance`, `reviewerPolicyText` e `contextBudget`. O `/auto-review approve` funciona: adiciona uma nota de autorização humana de uma frase (id da revisão e nome da ferramenta) ao estado, e o modelo ainda decide. O cliente não envia cabeçalho `Authorization`; se o servidor definir `PHOC_BEARER_TOKEN`, deixe-o sem definir ou coloque um proxy autenticador na frente.
-
-Inicie o serviço uma vez: `pip install phocinae-server` (ou rode o checkout), baixe os pesos do [model card](https://huggingface.co/Phocinae/Phocinae-Largha-150M-v1), depois `PHOC_MODEL_DIR=<weights-dir> python -m phocinae.main` — ele escuta em `127.0.0.1:8155`; verifique com `curl http://127.0.0.1:8155/health`.
-
-Exemplo (forma completa anotada: `fixtures/config/config-full.yaml`):
-
-```yaml
-- insert:
-    - id: dsh-auto-review
-      name: dsh-auto-review
-      config:
-        toolsPolicy:
-          overrides: { bash: ai, write: ai }
-        riskRules:
-          - pattern: '([Rr][Mm]\s+(-[a-z]+\s+)*/|[Gg][Ii][Tt]\s+push\s+--force)'
-            policy: never
-          - pattern: 'write'
-            policy: never
-            field: toolName
-        reviewerTimeoutMs: 30000
-        fallbackPolicy: delegate
-        riskPolicy: { maxAutoAllow: medium, onHighRisk: delegate }
-        circuitBreaker: { consecutiveDenies: 3, windowDenies: 6, windowSize: 10, action: delegate }
-```
-
-### De onde a configuração realmente vem
-
-**`~/.dsh/settings.yaml` não é fonte de configuração estática para este plugin, mas os cinco campos ativos passam pelo serviço Settings do host.** Um bloco `auto-review:` no antigo `~/.dsh/settings.yaml` continua sem efeito e sem aviso: o `Config` estático vem da linha com que o loader o monta — a camada de patch cordis do perfil. `enableByDefault`, `reviewerBackend`, `reviewerModel`, `reviewerModelProvider` e `reviewerPreset` são voláteis e editáveis ao vivo na página da linha em Plugins; essa página grava overrides de campo no perfil pelo serviço Settings do host e a próxima revisão os lê imediatamente. Os demais campos ainda ficam na linha/patch.
-
-Coloque a configuração no `cordis.patch.yml` do seu perfil. Um **override por id substitui a linha inteira de config**, então repita cada chave que precisar — omitir `toolsPolicy` devolve `bash`/`write` ao padrão de esquema `human` e o revisor para de rodar:
-
-```yaml
-- id: dsh-auto-review
-  config:
-    toolsPolicy:
-      overrides: { bash: ai, write: ai }
-    contextBudget: { turns: 4, maxChars: 8000 }
-```
+Veja [`docs/configuration.md`](docs/configuration.md) para o **esquema completo de 36 chaves**, a **configuração local do Phocinae e suas proteções** e exemplos de override de configuração.
 
 ## FAQ
 
