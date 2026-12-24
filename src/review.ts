@@ -623,7 +623,7 @@ export function buildPhocinaeEvidence(
  *   (absent in unit tests that call this function directly).
  * @returns the verdict or the failure.
  */
-export async function runReview(
+async function runReviewOnce(
   ctx: Context,
   config: ResolvedConfig,
   request: ApprovalRequest,
@@ -679,6 +679,49 @@ export async function runReview(
     }
   }
   return runReviewInline(llm, config, request, override, mode)
+}
+
+/**
+ * Build a one-shot resolved-config snapshot that routes the reviewer to the
+ * configured fallback model, or undefined when fallback is disabled.
+ */
+function fallbackReviewConfig(config: ResolvedConfig): ResolvedConfig | undefined {
+  const model = config.reviewerFallbackModel
+  if (typeof model !== 'string' || model.trim() === '') return undefined
+  const provider = config.reviewerFallbackModelProvider ?? config.reviewerModelProvider
+  return { ...config, reviewerModel: model, reviewerModelProvider: provider }
+}
+
+/**
+ * Run one review attempt, then retry once on the configured fallback route
+ * when the primary attempt failed with an eligible category (`unavailable` or
+ * `schema`). A verdict from the primary attempt is returned untouched. A
+ * fallback that also fails returns one merged failure whose `fallback` and
+ * routing fields come from the fallback attempt.
+ */
+export async function runReview(
+  ctx: Context,
+  config: ResolvedConfig,
+  request: ApprovalRequest,
+  reviewerSessions: ReviewerChildren,
+  override?: OverrideContext,
+  bundledPreset?: BundledReviewerPreset,
+  mode: ReviewMode = 'approval',
+): Promise<ReviewResolution> {
+  const first = await runReviewOnce(ctx, config, request, reviewerSessions, override, bundledPreset, mode)
+  if (!isReviewFailure(first)) return first
+  if (config.reviewerBackend !== 'agent') return first
+  if (first.fallback !== 'unavailable' && first.fallback !== 'schema') return first
+  if (request.signal?.aborted === true) return first
+  const fb = fallbackReviewConfig(config)
+  if (fb === undefined) return first
+  if (fb.reviewerModel === config.reviewerModel && fb.reviewerModelProvider === config.reviewerModelProvider) return first
+  const second = await runReviewOnce(ctx, fb, request, reviewerSessions, override, bundledPreset, mode)
+  if (!isReviewFailure(second)) return second
+  return {
+    ...second,
+    error: `primary failed (${first.fallback}): ${first.error}; fallback failed (${second.fallback}): ${second.error}`,
+  }
 }
 
 /**

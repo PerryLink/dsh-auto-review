@@ -180,6 +180,8 @@ No recent denial #2 in this session (0 recorded).
 | `toolsPolicy.overrides` | `{}` | 按工具策略：`ai` / `human` / `never` |
 | `riskRules` | `[]` | 在工具表之前匹配的 `{pattern, policy, field?}`；`field` 可选 `reason` / `toolName` / `arguments` |
 | `reviewerModel` | *(继承)* | 审查器模型 id；不设置则继承会话代理的路由 |
+| `reviewerFallbackModel` | *(无)* | 回退审查器模型 id；主审失败类别为 `unavailable` 或 `schema` 时，用它在同一次审查里重试一次。未设置则关闭回退 |
+| `reviewerFallbackModelProvider` | *(继承 `reviewerModelProvider`)* | `reviewerFallbackModel` 的 LLM provider 路由 |
 | `reviewerBackend` | `agent` | 审查引擎：`agent`（生成式）或 `phocinae`（本机非生成式决策服务） |
 | `phocinae.minConfidence` | `0.45` | 放行所需的校准置信度下限；不足则走 `fallbackPolicy` |
 | `fallbackPolicy` | `rejected` | 审查器失败策略：`rejected`（失败关闭）/ `delegate` / `allow-once` |
@@ -187,7 +189,7 @@ No recent denial #2 in this session (0 recorded).
 | `guardFallbackPolicy` | `deny` | 监督审查失败/熔断时的回退：`deny` / `allow` |
 | `reviewerTimeoutMs` | `60000` | 裁决截止时间（毫秒）；超时触发 `fallbackPolicy` |
 
-完整的 **36 个配置键**、**本地 Phocinae 决策模型部署与保护规则**及配置覆盖示例见 [`docs/configuration.md`](docs/configuration.md)。
+完整的 **38 个配置键**、**本地 Phocinae 决策模型部署与保护规则**及配置覆盖示例见 [`docs/configuration.md`](docs/configuration.md)。
 
 ## dsh-eval —— 代理评估引擎
 

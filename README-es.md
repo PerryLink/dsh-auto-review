@@ -350,6 +350,8 @@ Claves más usadas:
 | `toolsPolicy.overrides` | `{}` | Política por herramienta: `ai` / `human` / `never` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` emparejado antes de la tabla de herramientas; `field` elige `reason` (por defecto), `toolName` o `arguments` |
 | `reviewerModel` | *(heredado)* | Id del modelo revisor; si no se define, hereda la ruta del agente de sesión |
+| `reviewerFallbackModel` | *(ninguno)* | Id del modelo revisor de reserva; tras una falla principal elegible (`unavailable` o `schema`), la revisión reintenta una vez con este modelo. Sin definir desactiva el respaldo |
+| `reviewerFallbackModelProvider` | *(hereda `reviewerModelProvider`)* | Ruta del proveedor LLM para `reviewerFallbackModel` |
 | `reviewerBackend` | `agent` | Motor del revisor: `agent` (el revisor generativo) o `phocinae` (el servicio local de decisión no generativo). Sin definir se infiere de `reviewerModel`: un id `Phocinae…` selecciona `phocinae` |
 | `phocinae.minConfidence` | `0.45` | Piso de confianza calibrada para un `allow`; un allow dudoso pasa por `fallbackPolicy` en vez de conceder |
 | `fallbackPolicy` | `rejected` | Ante fallo del revisor: `rejected` (cierre en fallo) / `delegate` / `allow-once` |
@@ -357,7 +359,7 @@ Claves más usadas:
 | `guardFallbackPolicy` | `deny` | Fallback de la supervisión si el revisor falla, el presupuesto se agota o el circuito está abierto: `deny` (cierre en fallo) / `allow` (deja la autorización del host). Independiente de `fallbackPolicy` |
 | `reviewerTimeoutMs` | `60000` | Plazo del veredicto; al vencer se aplica la política de fallback |
 
-Consulta [`docs/configuration.md`](docs/configuration.md) para ver el **esquema completo de 36 claves**, la **configuración local de Phocinae y sus protecciones** y ejemplos de override de configuración.
+Consulta [`docs/configuration.md`](docs/configuration.md) para ver el **esquema completo de 38 claves**, la **configuración local de Phocinae y sus protecciones** y ejemplos de override de configuración.
 
 ## FAQ
 

@@ -2,7 +2,7 @@
 
 所有可调项都是 Schemastery `Config` 字段，可在 profile 的 `cordis.patch.yml` 中修改；按 `id` 定向的覆盖会替换整行配置，请重述你需要的每一个键。仓库根目录的 `cordis.patch.yml` 亦提供逐键内联注释。
 
-## 完整配置表（36 个键）
+## 完整配置表（38 个键）
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
@@ -14,6 +14,8 @@
 | `reviewerPreset` | *(none)* | 只读 Agent Preset id。未设置时自动注册并使用随包 `auto-review-reader`（仅 `read`/`glob`/`grep`）；显式值优先 |
 | `reviewerModel` | *(继承)* | 审查器模型 id；不设置则继承会话代理的路由 |
 | `reviewerModelProvider` | *(继承)* | `reviewerModel` 的 LLM provider 路由；不设置则继承会话代理的 provider |
+| `reviewerFallbackModel` | *(无)* | 回退审查器模型 id；主审失败类别为 `unavailable` 或 `schema` 时，用它在同一次审查里重试一次。未设置则关闭回退 |
+| `reviewerFallbackModelProvider` | *(继承 `reviewerModelProvider`)* | `reviewerFallbackModel` 的 LLM provider 路由 |
 | `reviewerReasoningEffort` | *(继承)* | 生成式审查器的推理强度：`off` / `low` / `high` / `max`（Phocinae 后端忽略） |
 | `reviewerBackend` | `agent` | 审查引擎：`agent`（生成式审查器）或 `phocinae`（本机非生成式决策服务）。未设置时若 `reviewerModel` 以 `Phocinae` 开头则自动选中 `phocinae` |
 | `phocinae.endpoint` | `http://127.0.0.1:8155/v1/systemone` | Phocinae 决策服务地址；除显式开启 `phocinae.allowRemoteEndpoint` 外仅允许 loopback |

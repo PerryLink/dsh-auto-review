@@ -259,12 +259,14 @@ export interface ToolsPolicyConfig {
  * tests supply.
  */
 export type ConfigInput = Omit<Config,
-  'enableByDefault' | 'reviewerBackend' | 'reviewerModel' | 'reviewerModelProvider' | 'reviewerPreset'
+  'enableByDefault' | 'reviewerBackend' | 'reviewerModel' | 'reviewerModelProvider' | 'reviewerFallbackModel' | 'reviewerFallbackModelProvider' | 'reviewerPreset'
 > & {
   enableByDefault?: Live<boolean>
   reviewerBackend?: ReviewerBackend | Volatile<ReviewerBackend | undefined>
   reviewerModel?: string | Volatile<string | undefined>
   reviewerModelProvider?: string | Volatile<string | undefined>
+  reviewerFallbackModel?: string | Volatile<string | undefined>
+  reviewerFallbackModelProvider?: string | Volatile<string | undefined>
   reviewerPreset?: string | Volatile<string | undefined>
 }
 
@@ -298,6 +300,10 @@ export interface Config {
   reviewerModel?: Volatile<string | undefined>
   /** LLM provider route for {@link reviewerModel}; unset inherits the session agent's provider. Volatile. */
   reviewerModelProvider?: Volatile<string | undefined>
+  /** Fallback reviewer model id used for one retry after an eligible primary failure; unset disables fallback. Volatile. */
+  reviewerFallbackModel?: Volatile<string | undefined>
+  /** LLM provider route for {@link reviewerFallbackModel}; unset inherits {@link reviewerModelProvider}. Volatile. */
+  reviewerFallbackModelProvider?: Volatile<string | undefined>
   /**
    * Reasoning effort for the generative reviewer: `off` | `low` | `high` | `max`.
    * Unset (the default) inherits the host/model default and sends nothing —
@@ -433,6 +439,10 @@ export interface ResolvedConfig {
   readonly reviewerPreset?: string | undefined
   readonly reviewerModel: string | undefined
   readonly reviewerModelProvider: string | undefined
+  /** Fallback reviewer model id; unset disables the one-shot fallback retry. */
+  readonly reviewerFallbackModel: string | undefined
+  /** Fallback reviewer provider route; unset inherits {@link reviewerModelProvider}. */
+  readonly reviewerFallbackModelProvider: string | undefined
   /** The reviewer's reasoning effort; unset means inherit the host/model default. */
   readonly reviewerReasoningEffort: ReviewerReasoningEffort | undefined
   /** The resolved reviewer engine (see {@link ReviewerBackend}). */
@@ -520,6 +530,8 @@ export const Config = z.object({
   reviewerPreset: z.string().volatile(),
   reviewerModel: z.string().volatile(),
   reviewerModelProvider: z.string().volatile(),
+  reviewerFallbackModel: z.string().volatile(),
+  reviewerFallbackModelProvider: z.string().volatile(),
   reviewerReasoningEffort: z.union(['off', 'low', 'high', 'max'] as const),
   reviewerBackend: REVIEWER_BACKEND.volatile(),
   phocinae: z.object({
@@ -760,6 +772,12 @@ export function resolveConfig(config: ConfigInput = {}): ResolvedConfig {
     },
     get reviewerModelProvider(): string | undefined {
       return readLive<string | undefined>(config.reviewerModelProvider, undefined)
+    },
+    get reviewerFallbackModel(): string | undefined {
+      return readLive<string | undefined>(config.reviewerFallbackModel, undefined)
+    },
+    get reviewerFallbackModelProvider(): string | undefined {
+      return readLive<string | undefined>(config.reviewerFallbackModelProvider, undefined)
     },
     reviewerReasoningEffort: config.reviewerReasoningEffort,
     get reviewerBackend(): ReviewerBackend {
