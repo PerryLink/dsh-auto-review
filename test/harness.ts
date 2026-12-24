@@ -174,7 +174,7 @@ export function makeSubagents(
     getProvider(name: string): object | undefined {
       const extra = options.providers?.[name]
       if (extra !== undefined) return extra
-      return name === 'mock' ? (capabilities ?? {}) : undefined
+      return name === 'mock' ? (capabilities ?? { capabilities: { outputSchema: true } }) : undefined
     },
     async start(name: string, request: SubagentStartRequest): Promise<SubagentRun> {
       const behavior = script()

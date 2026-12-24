@@ -519,7 +519,7 @@ describe('provider capability precheck', () => {
       { toolsPolicy: { overrides: { bash: 'ai' } } },
       () => ({ text: JSON.stringify({ decision: 'allow', reason: 'read-only command' }) }),
       {},
-      { capabilities: { outputSchema: false, depthLimit: true, toolFilter: true, persona: true } },
+      { capabilities: { agentOptions: true, agentPreset: true, depthLimit: true } },
     )
     const { outcome } = await dispatchAskedApproval(harness.ctx, harness.session, {
       agent: harness.agent,

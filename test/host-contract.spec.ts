@@ -1,12 +1,12 @@
 /**
- * Real-host reviewer contract on the pinned DSH 0.3.0-rc.4 stack.
+ * Real-host reviewer contract on the pinned DSH 0.4.0-alpha.1 stack.
  *
  * Unlike the scripted subagent harness, this test mounts the production Agent
- * Loop, Agent Preset registry, in-process spawn provider, structured-output
- * runtime and the bundled read-only reviewer preset. It proves the 0.3.x path
- * end to end: the initial task is relayed as an `agent-message`, the child sees
- * only `read`/`glob`/`grep` plus `structured_output`, and its structured verdict
- * settles the approval request.
+ * Loop, Agent Preset registry, in-process spawn provider and the bundled
+ * read-only reviewer preset. It proves the 0.4.x path end to end: the initial
+ * task is relayed as an `agent-message`, the child sees only `read`/`glob`/`grep`
+ * (no `structured_output` tool), and its final-reply JSON verdict settles the
+ * approval request.
  * @module dsh-auto-review/test/host-contract.spec
  */
 
@@ -43,16 +43,15 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
-/** Three chunks a tool-call-bearing model response needs. */
-function structuredVerdict(): StreamChunk[] {
-  const callId = brandString<ToolCallId>('review-verdict-1')
-  const args = JSON.stringify({ decision: 'allow', reason: 'real-host contract', riskLevel: 'low' })
+/** A final text reply carrying the JSON verdict (the 0.4.x path). */
+function textVerdict(): StreamChunk[] {
+  const text = JSON.stringify({ decision: 'allow', reason: 'real-host contract', riskLevel: 'low' })
   return [
-    { type: 'block-start', index: 0, blockType: 'tool-call' },
-    { type: 'tool-call-delta', index: 0, id: callId, name: 'structured_output', argumentsDelta: args },
-    { type: 'block-end', index: 0, block: { type: 'tool-call', id: callId, name: 'structured_output', arguments: args } },
+    { type: 'block-start', index: 0, blockType: 'text' },
+    { type: 'text-delta', index: 0, text },
+    { type: 'block-end', index: 0, block: { type: 'text', text } },
     { type: 'usage', usage: { inputTokens: 10, outputTokens: 5 } },
-    { type: 'finish', reason: { kind: 'tool-calls' } },
+    { type: 'finish', reason: { kind: 'stop' } },
   ]
 }
 
@@ -99,7 +98,7 @@ async function mountRealHost(): Promise<{
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
   await ctx.plugin(ApprovalService, { policy: 'ask' })
-  const adapter = new VerdictAdapter([structuredVerdict()])
+  const adapter = new VerdictAdapter([textVerdict()])
   ctx.llm.registerAdapter(['mock'], adapter)
   ctx.provide('commands', { register: () => () => undefined })
   const parent = await ctx.agentLoop.create(brandString<SessionId>('parent-host'), {
@@ -122,8 +121,8 @@ async function mountRealHost(): Promise<{
   return { ctx, parent, adapter, callId }
 }
 
-describe('real-host reviewer contract (DSH 0.3.0-rc.4)', () => {
-  it('admits the relayed task, runs the bundled read-only preset, and settles a structured verdict', async () => {
+describe('real-host reviewer contract (DSH 0.4.0-alpha.1)', () => {
+  it('admits the relayed task, runs the bundled read-only preset, and settles a JSON text verdict', async () => {
     const { ctx, parent, adapter, callId } = await mountRealHost()
     const outcome = await ctx.approval.request({
       agent: parent,
@@ -133,10 +132,11 @@ describe('real-host reviewer contract (DSH 0.3.0-rc.4)', () => {
     })
     expect(outcome).toBe('allowed-once')
     // Exactly the reviewer child called the model; the request carried the
-    // read-only preset tools plus the host structured-output tool.
+    // read-only preset tools and no structured-output tool on 0.4.x.
     expect(adapter.requests).toHaveLength(1)
     const names = (adapter.requests[0]?.tools ?? []).map(tool => tool.name)
-    expect(names).toEqual(expect.arrayContaining(['read', 'glob', 'grep', 'structured_output']))
+    expect(names).toEqual(expect.arrayContaining(['read', 'glob', 'grep']))
+    expect(names).not.toContain('structured_output')
     expect(names).not.toContain('bash')
     expect(names).not.toContain('write')
     expect(names).not.toContain('edit')
@@ -162,6 +162,6 @@ describe('real-host reviewer contract (DSH 0.3.0-rc.4)', () => {
     expect(stored.events.some(event => event.type === 'user/message'
       && JSON.stringify(event.data).includes('"kind":"agent-message"')
       && JSON.stringify(event.data).includes('"form":"relay"'))).toBe(true)
-    expect(stored.events.some(event => event.type === 'tool/call' && event.data.name === 'structured_output')).toBe(true)
+    expect(stored.events.some(event => JSON.stringify(event.data).includes('"decision":"allow"'))).toBe(true)
   }, 30_000)
 })

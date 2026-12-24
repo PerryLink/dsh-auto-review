@@ -189,7 +189,7 @@ export async function runEvalReview(
     return { failure: 'unavailable', error: 'this host offers neither subagents.start nor a preset-composed startActivation' }
   }
   const capabilities = providerInfo.capabilities
-  const useStructuredOutput = capabilities?.outputSchema !== false
+  const useStructuredOutput = capabilities?.outputSchema === true
   if (!activation && capabilities?.toolFilter === false) {
     return { failure: 'unavailable', error: `subagent provider "${provider}" does not support toolFilter, which the read-only reviewer face requires` }
   }
