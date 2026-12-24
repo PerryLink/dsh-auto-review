@@ -100,10 +100,17 @@ describe('check-host-versions', () => {
     expect(result.stderr).toContain('peer range does not admit')
   })
 
-  it('rejects 0.4.0 prereleases through the canonical upper bound', async () => {
+  it('accepts 0.4.0 prereleases through the 0.4 tuple clause', async () => {
     tags = { latest: '0.4.0-rc.1', next: '0.3.0-rc.3', alpha: '0.3.0-alpha.1' }
     const result = await runCheck()
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain('latest 0.4.0-rc.1')
+  })
+
+  it('rejects 0.5.0 prereleases through the canonical upper bound', async () => {
+    tags = { latest: '0.5.0-rc.1', next: '0.3.0-rc.3', alpha: '0.3.0-alpha.1' }
+    const result = await runCheck()
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('0.4.0-rc.1')
+    expect(result.stderr).toContain('0.5.0-rc.1')
   })
 })

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
+### Changed
+
+- feat(compat): align auxiliary auto-review routing with DSH 0.4.0 AuxiliaryModel.bindSlot
+- fix(compat): probe singular auxiliaryModel key for DSH 0.4.0-alpha.1
+- feat(compat): support DSH 0.4.0 text-JSON subagent fallback and auxiliary auto-review model
+
 ## [0.16.8] - 2026-12-23
 
 - Maintenance release: sync the latest repository state, metadata and documentation.
