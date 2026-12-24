@@ -38,7 +38,7 @@ export { presentVerdict, type PresentedVerdict, type VerdictTone } from './prese
 export const name = 'dsh-auto-review'
 
 /** Services the panel reads; `remote.commands` is mounted by the api-remotes client. */
-export const inject = ['slots', 'locale', 'remote', 'remote.commands']
+export const inject = ['slots', 'locale', 'remote', 'remote:commands']
 
 /**
  * The slots registry face (structural; the real `ctx.slots` satisfies it).
