@@ -8,10 +8,10 @@
 
 **Second-model advisory review on the approval chain — fail-closed by default, auditable from session logs (not a security kernel).**
 
-Second-model AI approval plugin for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent (or the local Phocinae decision model) reads the evidence and returns a verdict with a reason, fail-closed by default. On `>=0.3.0-rc.4` hosts it registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and report `degraded: true` in `/auto-review status`.
+Second-model AI approval plugin for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent (or the local Phocinae decision model) reads the evidence and returns a verdict with a reason, fail-closed by default. On `>=0.4.0-alpha.1` hosts it registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and report `degraded: true` in `/auto-review status`.
 
 <!-- automd:compat -->
-> Compatibility: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · License `Apache-2.0` · Aligned with `dsh-v0.3.0-rc.4` (2026-12-18; live-provider reviewer call not exercised)
+> Compatibility: DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.9.0 <25` · License `Apache-2.0` · Aligned with `dsh-v0.4.0-alpha.1` (2026-12-24; live-provider reviewer call not exercised)
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -230,7 +230,7 @@ Zero telemetry is sent to PerryLink and the plugin writes no arbitrary files. Ve
 - **Legacy spine demo in `dsh-eval`**: standalone eval still mounts `@deepseek-ai/dsh-agent-spine-demo@0.1.1-rc.2` (with `0.3.0-rc.4` peers overridden) and has not migrated to a 0.3.0-native agent spine.
 - **Exact-match verdict cache**: SHA-256 of `workspace + tool + arguments` (keys sorted, no timestamp/nonce stripping) and active only when `contextBudget.turns: 0`.
 - **`/auto-review approve` applies to the next same-tool review**, not an exact historical replay.
-- **Legacy host note**: `v0.16.5` declares `engines.dsh: >=0.3.0-rc.4 <0.4.0-0`; fallback code for earlier 0.1.x/0.2.x hosts remains in source for backward safety, while active verification targets `0.3.0-rc.4`.
+- **Legacy host note**: `v0.16.5` declares `engines.dsh: >=0.4.0-alpha.1 <0.5.0-0`; fallback code for earlier 0.1.x/0.2.x hosts remains in source for backward safety, while active verification targets `0.4.0-alpha.1`.
 
 ## Related work
 
@@ -239,7 +239,7 @@ Zero telemetry is sent to PerryLink and the plugin writes no arbitrary files. Ve
 
 ## Interoperability with other DSH plugins
 
-Verified against **DSH `0.3.0-rc.4`** (dependency graph, test suite, and scripted-model real-host contract test; live-provider call not exercised) and the surveyed high-star plugin set: no tool-name collision, no service-key collision (`autoReviewRuntime` only), documented public slots only, no HTTP routes, and no global mutations. Static check: `dsh-plugin-doctor` K10–K13 all `pass`.
+Verified against **DSH `0.4.0-alpha.1`** (dependency graph, test suite, and scripted-model real-host contract test; live-provider call not exercised) and the surveyed high-star plugin set: no tool-name collision, no service-key collision (`autoReviewRuntime` only), documented public slots only, no HTTP routes, and no global mutations. Static check: `dsh-plugin-doctor` K10–K13 all `pass`.
 
 All shared listeners delegate via `next()` so no listener starves another:
 
@@ -257,7 +257,7 @@ All shared listeners delegate via `next()` so no listener starves another:
 
 | Surface | Status |
 |---|---|
-| Harness | DeepSeek Harness `>=0.3.0-rc.4 <0.4.0-0` (aligned with `dsh-v0.3.0-rc.4`, 2026-12-18) |
+| Harness | DeepSeek Harness `>=0.4.0-alpha.1 <0.5.0-0` (aligned with `dsh-v0.4.0-alpha.1`, 2026-12-24) |
 | Node | `>=24.9.0 <25` |
 | Platforms | All (host answerer; optional Web review panel requires session-projection support) |
 | Model | Any generative model (inherits session route by default), or local non-generative `Phocinae-Largha-150M-v1` |

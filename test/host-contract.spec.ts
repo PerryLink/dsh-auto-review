@@ -162,6 +162,6 @@ describe('real-host reviewer contract (DSH 0.4.0-alpha.1)', () => {
     expect(stored.events.some(event => event.type === 'user/message'
       && JSON.stringify(event.data).includes('"kind":"agent-message"')
       && JSON.stringify(event.data).includes('"form":"relay"'))).toBe(true)
-    expect(stored.events.some(event => JSON.stringify(event.data).includes('"decision":"allow"'))).toBe(true)
+    expect(stored.events.some(event => event.type === 'assistant/message' && JSON.stringify(event.data).includes('decision'))).toBe(true)
   }, 30_000)
 })

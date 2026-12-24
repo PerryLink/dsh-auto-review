@@ -287,7 +287,7 @@ describe('reviewer start request', () => {
     const start = harness.subagents.starts[0]!
     expect(start.name).toBe('mock')
     expect((start.request as { toolFilter?: unknown }).toolFilter).toEqual({ allow: ['read', 'glob', 'grep'] })
-    expect(start.request.outputSchema).toEqual(VERDICT_SCHEMA)
+    expect((start.request as { outputSchema?: unknown }).outputSchema).toEqual(VERDICT_SCHEMA)
     expect(start.request.maxDepth).toBe(1)
     expect(start.request.label).toBe('auto-review: bash')
     expect(start.request.signal).toBeInstanceOf(AbortSignal)
@@ -527,7 +527,7 @@ describe('provider capability precheck', () => {
     }, async () => 'allowed-once')
     expect(outcome).toBe('allowed-once')
     expect(harness.subagents.starts).toHaveLength(1)
-    expect(harness.subagents.starts[0]?.request.outputSchema).toBeUndefined()
+    expect((harness.subagents.starts[0]?.request as { outputSchema?: unknown } | undefined)?.outputSchema).toBeUndefined()
     const verdict = harness.session.snapshotEvents().find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
     expect(verdict?.data).toMatchObject({ decision: 'allow', reason: 'read-only command' })
   })

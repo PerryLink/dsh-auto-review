@@ -11,7 +11,7 @@
 Aprobación con IA de segundo modelo para DeepSeek Harness: cuando una acción cruza el límite del sandbox, un subagente revisor de solo lectura lee la evidencia y devuelve un veredicto con su razón, con cierre en fallo por defecto. En DSH 0.2.1+ el plugin registra de fábrica un Agent Preset de solo lectura; si el host no puede registrar presets, la revisión degrada a una llamada sin herramientas y lo indica en `/auto-review status` (`degraded: true`).
 
 <!-- automd:compat -->
-> Compatibilidad: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Licencia `Apache-2.0` · Alineado con `dsh-v0.3.0-rc.4` (2026-12-18; llamada real al provider no ejecutada)
+> Compatibilidad: DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.9.0 <25` · Licencia `Apache-2.0` · Alineado con `dsh-v0.4.0-alpha.1` (2026-12-24; llamada real al provider no ejecutada)
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -426,7 +426,7 @@ El revisor generativo es un subagente de solo lectura por solicitud de política
 
 ## Interoperabilidad con otros plugins de DSH
 
-Verificado contra **DSH `0.3.0-rc.4`** (grafo de dependencias y suite de pruebas; activación del revisor en host real pendiente) y el conjunto de plugins con más estrellas sondeado el 2026-10-05.
+Verificado contra **DSH `0.4.0-alpha.1`** (grafo de dependencias y suite de pruebas; activación del revisor en host real pendiente) y el conjunto de plugins con más estrellas sondeado el 2026-10-05.
 
 Este plugin **no interfiere** con otros plugins, incluidos los de más estrellas:
 
@@ -451,7 +451,7 @@ Evidencia estática: `dsh-plugin-doctor` K10–K13 dan `pass` en todas las compr
 
 | Superficie | Estado |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-18; llamada real a un provider no ejecutada): `engines.dsh >=0.3.0-rc.4 <0.4.0-0`; las pruebas cubren el relay `agent-message` de 0.3.x y la configuración fs-search del preset. |
+| Harness | DeepSeek Harness `dsh-v0.4.0-alpha.1` (grafo de dependencias, suite de pruebas y contrato de host real con un modelo scriptado, 2026-12-18; llamada real a un provider no ejecutada): `engines.dsh >=0.4.0-alpha.1 <0.5.0-0`; las pruebas cubren el relay `agent-message` de 0.3.x y la configuración fs-search del preset. |
 | Node | `>=24.9.0 <25` |
 | Plataformas | Todas (answerer de host; panel web opcional mediante la capacidad de proyección de sesión) |
 | Modelo | Cualquier modelo generativo (el revisor hereda la ruta del agente de sesión; `reviewerModel` la reemplaza), o el modelo de decisión local no generativo `Phocinae-Largha-150M-v1` (`reviewerBackend: phocinae`) |
