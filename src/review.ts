@@ -27,6 +27,7 @@ import { runPhocinaeReview, type PhocinaeEvidence } from './phocinae.ts'
 import { BUNDLED_REVIEWER_PRESET, type BundledReviewerPreset } from './reviewer-preset.ts'
 import {
   buildReviewerActivationSpec,
+  extractSubagentResultText,
   reviewerSubagentSeam,
   type ReviewerAgentOptions,
   type ReviewerRun,
@@ -765,11 +766,50 @@ async function planReview(
   return { kind: 'inline' }
 }
 
-/** Agent options for the reviewer child/activation: model, LLM provider, and effort when configured. */
-function reviewerAgentOptions(config: ResolvedConfig): { agentOptions?: ReviewerAgentOptions } {
+/** Feature-detect a DSH 0.4.0+ auxiliary Auto-review model route when no explicit reviewerModel is configured. */
+function resolveAuxiliaryAutoReviewRoute(ctx: Context | undefined): { readonly provider?: string; readonly model?: string } | undefined {
+  if (ctx === undefined || typeof ctx.get !== 'function') return undefined
+  const get = ctx.get as unknown as (name: string) => unknown
+  const extract = (candidate: unknown): { readonly provider?: string; readonly model?: string } | undefined => {
+    if (candidate === null || typeof candidate !== 'object') return undefined
+    const record = candidate as { provider?: unknown; model?: unknown }
+    if (typeof record.model === 'string' && record.model.length > 0) {
+      return {
+        model: record.model,
+        ...typeof record.provider === 'string' && record.provider.length > 0 ? { provider: record.provider } : {},
+      }
+    }
+    return undefined
+  }
+  const probe = (host: unknown): { readonly provider?: string; readonly model?: string } | undefined => {
+    if (host === null || typeof host !== 'object') return undefined
+    const obj = host as Record<string, unknown>
+    for (const key of ['autoReview', 'auto-review', 'auto_review']) {
+      for (const method of ['resolve', 'get', 'getRoute', 'resolveAuxiliary', 'getAuxiliaryRoute']) {
+        const fn = obj[method]
+        if (typeof fn === 'function') {
+          const hit = extract((fn as (k: string) => unknown).call(obj, key))
+          if (hit !== undefined) return hit
+        }
+      }
+      const aux = obj.auxiliary as Record<string, unknown> | undefined
+      const auxModels = obj.auxiliaryModels as Record<string, unknown> | undefined
+      const direct = extract(obj[key]) ?? extract(aux?.[key]) ?? extract(auxModels?.[key])
+      if (direct !== undefined) return direct
+    }
+    return undefined
+  }
+  return probe(get.call(ctx, 'auxiliaryModels')) ?? probe(get.call(ctx, 'llmAuxiliary')) ?? probe(get.call(ctx, 'llm'))
+}
+
+/** Agent options for the reviewer child/activation: explicit config wins, then DSH 0.4.0+ auxiliary Auto-review model. */
+function reviewerAgentOptions(config: ResolvedConfig, ctx?: Context): { agentOptions?: ReviewerAgentOptions } {
+  const aux = config.reviewerModel === undefined ? resolveAuxiliaryAutoReviewRoute(ctx) : undefined
+  const model = config.reviewerModel ?? aux?.model
+  const provider = config.reviewerModelProvider ?? aux?.provider
   const options: ReviewerAgentOptions = {
-    ...config.reviewerModel === undefined ? {} : { model: config.reviewerModel },
-    ...config.reviewerModelProvider === undefined ? {} : { provider: config.reviewerModelProvider },
+    ...model === undefined ? {} : { model },
+    ...provider === undefined ? {} : { provider },
     ...config.reviewerReasoningEffort === undefined
       ? {}
       : { reasoningEffort: ReasoningEffortId(config.reviewerReasoningEffort) },
@@ -813,16 +853,10 @@ async function runReviewStructured(
     }
   }
   const capabilities = providerInfo.capabilities
-  // Absent capabilities (mock providers) skip the precheck; the service
-  // rejects unsupported requests at start time either way.
-  if (capabilities?.outputSchema === false) {
-    return {
-      fallback: 'unavailable',
-      error: `subagent provider "${provider}" does not support outputSchema, which the structured verdict requires`,
-      reviewerPath,
-      reviewerProvider: provider,
-    }
-  }
+  // DSH 0.4.0+ removed the subagent structured-output protocol; when a
+  // provider reports `outputSchema: false`, fall back to requesting a JSON
+  // verdict in the child's final reply and parsing it with `extractReviewerJson`.
+  const useStructuredOutput = capabilities?.outputSchema !== false
   // `toolFilter` exists only on the legacy seam; the activation face is scoped
   // by the preset instead, so a provider that dropped the old capability must
   // not be rejected here.
@@ -846,7 +880,14 @@ async function runReviewStructured(
     }
   }
   const events = await sessionEventsAsync(request.agent.session)
-  const promptText = buildReviewPrompt(request, config, override, 'structured_output', mode, events)
+  const promptText = buildReviewPrompt(
+    request,
+    config,
+    override,
+    useStructuredOutput ? 'structured_output' : 'text',
+    mode,
+    events,
+  )
   const prompt: ContentBlock[] = [{ type: 'text', text: promptText }]
   // Reserve the child identity BEFORE the start call: the in-process driver
   // wakes the child's loop while the start is still resolving, and on
@@ -892,13 +933,13 @@ async function runReviewStructured(
         label: `auto-review: ${request.toolName}`,
         prompt,
         parent: request.agent,
-        outputSchema: VERDICT_SCHEMA,
+        ...useStructuredOutput ? { outputSchema: VERDICT_SCHEMA } : {},
         // The cap equals the reviewer's OWN computed depth (parent depth + 1):
         // the reviewer may run, but any child it tries to spawn would exceed it.
         maxDepth: (request.agent.session.header.delegationDepth ?? 0) + 1,
         agentPreset: plan.preset,
         ...reservedChildId === undefined ? {} : { childId: reservedChildId },
-        ...reviewerAgentOptions(config),
+        ...reviewerAgentOptions(config, request.agent.ctx),
         signal: controller.signal,
       }))
       run = started
@@ -914,9 +955,9 @@ async function runReviewStructured(
         parent: request.agent,
         signal: controller.signal,
         toolFilter: { allow: config.reviewerTools },
-        outputSchema: VERDICT_SCHEMA,
+        ...useStructuredOutput ? { outputSchema: VERDICT_SCHEMA } : {},
         maxDepth: (request.agent.session.header.delegationDepth ?? 0) + 1,
-        ...reviewerAgentOptions(config),
+        ...reviewerAgentOptions(config, request.agent.ctx),
       })
       run = started
       reviewerSessionId = started.id
@@ -936,7 +977,18 @@ async function runReviewStructured(
     if (result.stopReason !== 'completed') {
       return failure('unavailable', `reviewer ended with stopReason "${result.stopReason}"`)
     }
-    const verdict = parseVerdict(result.structured, config.reasonMaxChars)
+    let rawVerdict: unknown = result.structured
+    if (rawVerdict === undefined) {
+      const replyText = extractSubagentResultText(result)
+      if (replyText !== undefined) {
+        try {
+          rawVerdict = JSON.parse(extractReviewerJson(replyText))
+        } catch {
+          rawVerdict = undefined
+        }
+      }
+    }
+    const verdict = parseVerdict(rawVerdict, config.reasonMaxChars)
     if (verdict === undefined) {
       return failure('schema', 'reviewer returned no valid structured verdict')
     }

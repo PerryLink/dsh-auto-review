@@ -39,8 +39,11 @@ export interface ReviewerActivationComposition {
     readonly prompt: ContentBlock[];
     /** The spawning agent: seeds a forked child and supplies its default cwd. */
     readonly parent: Agent;
-    /** Structured output the child must satisfy. */
-    readonly outputSchema: ObjectJsonSchema;
+    /**
+     * Structured output the child must satisfy (DSH 0.3.x).
+     * Omitted on DSH 0.4.0+ hosts that removed the subagent structured-output protocol.
+     */
+    readonly outputSchema?: ObjectJsonSchema;
     /** Absolute delegation-depth cap for the child. */
     readonly maxDepth: number;
     /** Read-only Agent Preset the child is composed from. */
@@ -70,9 +73,22 @@ export interface ReviewerActivationSpec extends ReviewerActivationComposition {
 export interface ReviewerRunResult {
     /** Terminal stop reason (`completed` for a delivered verdict). */
     readonly stopReason: string;
-    /** Provider-validated structured capture, if the child produced one. */
+    /** Provider-validated structured capture, if the child produced one (0.3.x). */
     readonly structured?: unknown;
+    /** Child's final reply text (0.4.0+ where structured-output protocol was removed). */
+    readonly text?: string;
+    /** Alternative final-reply field exposed by some 0.4.0+ drivers. */
+    readonly finalReply?: string;
+    /** Alternative output payload (string or content blocks). */
+    readonly output?: unknown;
+    /** Alternative content blocks from the child's final assistant message. */
+    readonly content?: readonly ContentBlock[];
 }
+/**
+ * Extract the final reply text from a settled subagent result on DSH 0.4.0+
+ * hosts where `result.structured` is no longer populated.
+ */
+export declare function extractSubagentResultText(result: ReviewerRunResult): string | undefined;
 /** A running reviewer child, on either seam. */
 export interface ReviewerRun {
     /** Settles with the child's terminal result. */
@@ -125,8 +141,8 @@ export interface ReviewerLegacyStartRequest {
     readonly toolFilter: {
         readonly allow: readonly string[];
     };
-    /** Structured output the child must satisfy. */
-    readonly outputSchema: ObjectJsonSchema;
+    /** Structured output the child must satisfy (omitted on 0.4.0+ hosts). */
+    readonly outputSchema?: ObjectJsonSchema;
     /** Absolute delegation-depth cap for the child. */
     readonly maxDepth: number;
     /** Host-Agent overrides for the child. */

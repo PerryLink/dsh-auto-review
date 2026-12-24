@@ -514,10 +514,10 @@ describe('compact transcript context', () => {
 })
 
 describe('provider capability precheck', () => {
-  it('fails unavailable with a clear error when the provider lacks outputSchema', async () => {
+  it('falls back to final-reply text JSON when the provider lacks outputSchema (DSH 0.4.0+)', async () => {
     const harness = await auditHarness(
       { toolsPolicy: { overrides: { bash: 'ai' } } },
-      undefined,
+      () => ({ text: JSON.stringify({ decision: 'allow', reason: 'read-only command' }) }),
       {},
       { capabilities: { outputSchema: false, depthLimit: true, toolFilter: true, persona: true } },
     )
@@ -525,11 +525,11 @@ describe('provider capability precheck', () => {
       agent: harness.agent,
       toolName: 'bash',
     }, async () => 'allowed-once')
-    expect(outcome).toBe('rejected')
+    expect(outcome).toBe('allowed-once')
+    expect(harness.subagents.starts).toHaveLength(1)
+    expect(harness.subagents.starts[0]?.request.outputSchema).toBeUndefined()
     const verdict = harness.session.snapshotEvents().find(event => auditEventTypeOf(event.type) === 'autoReview/verdict')
-    expect(verdict?.data).toMatchObject({ fallback: 'unavailable' })
-    expect((verdict?.data as { error?: string }).error).toContain('outputSchema')
-    expect(harness.subagents.starts).toHaveLength(0)
+    expect(verdict?.data).toMatchObject({ decision: 'allow', reason: 'read-only command' })
   })
 
   it('fails unavailable when the provider lacks toolFilter', async () => {

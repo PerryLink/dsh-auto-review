@@ -57,7 +57,7 @@ export interface EvalReviewConfig {
  * @param trace - the collected trace.
  * @returns the exact prompt text block.
  */
-export declare function buildEvalReviewPrompt(caze: EvalCase, trace: CaseTrace): string;
+export declare function buildEvalReviewPrompt(caze: EvalCase, trace: CaseTrace, useStructuredOutput?: boolean): string;
 /**
  * Run one evaluation review: a one-shot reviewer child on the configured
  * provider, raced against the timeout and the run's cancellation signal.

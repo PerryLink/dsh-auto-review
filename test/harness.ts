@@ -46,6 +46,8 @@ export interface ScriptedReview {
    * {@link verdict}). Only the `llm` seam reads this.
    */
   readonly llmText?: string
+  /** Final reply text returned by a 0.4.0+ subagent when `structured` is absent. */
+  readonly text?: string
   /** Terminal finish kind the mock `llm` emits (default `stop`). */
   readonly llmFinish?: 'stop' | 'tool-calls' | 'max-tokens' | 'error' | 'aborted'
   /** Failure detail carried by an `error`/`aborted` finish. */
@@ -100,7 +102,7 @@ export interface MockActivationSpec extends MockActivationRequest {
 /** The activation handle the mock returns. */
 export interface MockActivation {
   readonly childId: SessionId
-  readonly result: Promise<{ stopReason: string; structured?: unknown }>
+  readonly result: Promise<{ stopReason: string; structured?: unknown; text?: string }>
   dispose(): Promise<void>
 }
 
@@ -152,7 +154,7 @@ export function makeSubagents(
   const starts: { name: string; request: SubagentStartRequest }[] = []
   const activations: { provider: string; spec: MockActivationSpec }[] = []
   /** The result behavior both seams share (verdict, delay, abort-on-signal). */
-  const settle = (signal: AbortSignal, behavior: ScriptedReview): Promise<{ stopReason: string; structured?: unknown }> => (async () => {
+  const settle = (signal: AbortSignal, behavior: ScriptedReview): Promise<{ stopReason: string; structured?: unknown; text?: string }> => (async () => {
     if (behavior.rejectOnAbort === true) {
       await new Promise<never>((_, reject) => {
         signal.addEventListener('abort', () => reject(new Error('The operation was aborted')), { once: true })
@@ -160,6 +162,9 @@ export function makeSubagents(
     }
     if (behavior.delayMs !== undefined) {
       await new Promise<void>(resolve => setTimeout(resolve, behavior.delayMs))
+    }
+    if (behavior.text !== undefined) {
+      return { structured: undefined, text: behavior.text, stopReason: behavior.stopReason ?? 'completed' }
     }
     return behavior.verdict !== undefined
       ? { structured: behavior.verdict, stopReason: 'completed' }
