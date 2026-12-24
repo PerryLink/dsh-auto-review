@@ -799,7 +799,7 @@ function resolveAuxiliaryAutoReviewRoute(ctx: Context | undefined): { readonly p
     }
     return undefined
   }
-  return probe(get.call(ctx, 'auxiliaryModels')) ?? probe(get.call(ctx, 'llmAuxiliary')) ?? probe(get.call(ctx, 'llm'))
+  return probe(get.call(ctx, 'auxiliaryModel')) ?? probe(get.call(ctx, 'auxiliaryModels')) ?? probe(get.call(ctx, 'llmAuxiliary')) ?? probe(get.call(ctx, 'llm'))
 }
 
 /** Agent options for the reviewer child/activation: explicit config wins, then DSH 0.4.0+ auxiliary Auto-review model. */
