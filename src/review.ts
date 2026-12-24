@@ -766,53 +766,88 @@ async function planReview(
   return { kind: 'inline' }
 }
 
-/** Feature-detect a DSH 0.4.0+ auxiliary Auto-review model route when no explicit reviewerModel is configured. */
-function resolveAuxiliaryAutoReviewRoute(ctx: Context | undefined): { readonly provider?: string; readonly model?: string } | undefined {
-  if (ctx === undefined || typeof ctx.get !== 'function') return undefined
-  const get = ctx.get as unknown as (name: string) => unknown
-  const extract = (candidate: unknown): { readonly provider?: string; readonly model?: string } | undefined => {
-    if (candidate === null || typeof candidate !== 'object') return undefined
-    const record = candidate as { provider?: unknown; model?: unknown }
-    if (typeof record.model === 'string' && record.model.length > 0) {
-      return {
-        model: record.model,
-        ...typeof record.provider === 'string' && record.provider.length > 0 ? { provider: record.provider } : {},
-      }
-    }
-    return undefined
-  }
-  const probe = (host: unknown): { readonly provider?: string; readonly model?: string } | undefined => {
-    if (host === null || typeof host !== 'object') return undefined
-    const obj = host as Record<string, unknown>
-    for (const key of ['autoReview', 'auto-review', 'auto_review']) {
-      for (const method of ['resolve', 'get', 'getRoute', 'resolveAuxiliary', 'getAuxiliaryRoute']) {
-        const fn = obj[method]
-        if (typeof fn === 'function') {
-          const hit = extract((fn as (k: string) => unknown).call(obj, key))
-          if (hit !== undefined) return hit
-        }
-      }
-      const aux = obj.auxiliary as Record<string, unknown> | undefined
-      const auxModels = obj.auxiliaryModels as Record<string, unknown> | undefined
-      const direct = extract(obj[key]) ?? extract(aux?.[key]) ?? extract(auxModels?.[key])
-      if (direct !== undefined) return direct
-    }
-    return undefined
-  }
-  return probe(get.call(ctx, 'auxiliaryModel')) ?? probe(get.call(ctx, 'auxiliaryModels')) ?? probe(get.call(ctx, 'llmAuxiliary')) ?? probe(get.call(ctx, 'llm'))
+interface AuxiliarySlotLike {
+  resolve(primary?: unknown, signal?: AbortSignal): Promise<{
+    readonly route?: { readonly provider?: unknown; readonly model?: unknown }
+    readonly requestedEffort?: unknown
+  }>
 }
 
-/** Agent options for the reviewer child/activation: explicit config wins, then DSH 0.4.0+ auxiliary Auto-review model. */
-function reviewerAgentOptions(config: ResolvedConfig, ctx?: Context): { agentOptions?: ReviewerAgentOptions } {
-  const aux = config.reviewerModel === undefined ? resolveAuxiliaryAutoReviewRoute(ctx) : undefined
+const autoReviewAuxSlots = new WeakMap<object, AuxiliarySlotLike | null>()
+
+/**
+ * Bind and resolve the DSH 0.4.0+ `AuxiliaryModel.bindSlot` task for
+ * `dsh-auto-review` without a static runtime import (so 0.3.x hosts keep
+ * loading cleanly).
+ */
+async function resolveAuxiliaryAutoReviewRoute(
+  ctx: Context | undefined,
+  signal?: AbortSignal,
+): Promise<{ readonly provider?: string; readonly model?: string; readonly reasoningEffort?: string } | undefined> {
+  if (ctx === undefined || typeof ctx.get !== 'function') return undefined
+  let slot = autoReviewAuxSlots.get(ctx)
+  if (slot === undefined) {
+    const service = (ctx.get as unknown as (name: string) => unknown)('auxiliaryModel')
+    if (service === null || typeof service !== 'object') return undefined
+    const ctor = (service as { constructor?: { bindSlot?: (c: Context, task: Record<string, unknown>) => AuxiliarySlotLike } }).constructor
+    const bindSlot = typeof ctor?.bindSlot === 'function'
+      ? ctor.bindSlot.bind(ctor)
+      : typeof (service as { bindSlot?: (c: Context, task: Record<string, unknown>) => AuxiliarySlotLike }).bindSlot === 'function'
+        ? (service as { bindSlot: (c: Context, task: Record<string, unknown>) => AuxiliarySlotLike }).bindSlot.bind(service)
+        : undefined
+    if (bindSlot === undefined) {
+      autoReviewAuxSlots.set(ctx, null)
+      return undefined
+    }
+    try {
+      slot = bindSlot(ctx, {
+        id: 'dsh-auto-review',
+        defaultModel: 'primary',
+        defaultEffort: 'inherit',
+        notice: 'fullAccess',
+        label: { en: 'Auto review (plugin)', zh: '自动审查（插件）' },
+      })
+      autoReviewAuxSlots.set(ctx, slot)
+    } catch {
+      autoReviewAuxSlots.set(ctx, null)
+      return undefined
+    }
+  }
+  if (slot === null || typeof slot.resolve !== 'function') return undefined
+  try {
+    const selection = await slot.resolve(undefined, signal)
+    const route = selection?.route
+    if (typeof route?.model === 'string' && route.model.length > 0) {
+      return {
+        model: route.model,
+        ...typeof route.provider === 'string' && route.provider.length > 0 ? { provider: route.provider } : {},
+        ...typeof selection.requestedEffort === 'string' && selection.requestedEffort.length > 0
+          ? { reasoningEffort: selection.requestedEffort }
+          : {},
+      }
+    }
+  } catch {
+    // Fall back to default reviewer route when auxiliary resolution fails.
+  }
+  return undefined
+}
+
+/** Agent options for the reviewer child/activation: explicit config wins, then DSH 0.4.0+ auxiliary Auto-review slot. */
+async function reviewerAgentOptions(
+  config: ResolvedConfig,
+  ctx?: Context,
+  signal?: AbortSignal,
+): Promise<{ agentOptions?: ReviewerAgentOptions }> {
+  const aux = config.reviewerModel === undefined ? await resolveAuxiliaryAutoReviewRoute(ctx, signal) : undefined
   const model = config.reviewerModel ?? aux?.model
   const provider = config.reviewerModelProvider ?? aux?.provider
+  const effort = config.reviewerReasoningEffort ?? aux?.reasoningEffort
   const options: ReviewerAgentOptions = {
     ...model === undefined ? {} : { model },
     ...provider === undefined ? {} : { provider },
-    ...config.reviewerReasoningEffort === undefined
+    ...effort === undefined
       ? {}
-      : { reasoningEffort: ReasoningEffortId(config.reviewerReasoningEffort) },
+      : { reasoningEffort: ReasoningEffortId(effort) },
   }
   return Object.keys(options).length === 0 ? {} : { agentOptions: options }
 }
@@ -939,7 +974,7 @@ async function runReviewStructured(
         maxDepth: (request.agent.session.header.delegationDepth ?? 0) + 1,
         agentPreset: plan.preset,
         ...reservedChildId === undefined ? {} : { childId: reservedChildId },
-        ...reviewerAgentOptions(config, request.agent.ctx),
+        ...await reviewerAgentOptions(config, request.agent.ctx, controller.signal),
         signal: controller.signal,
       }))
       run = started
@@ -957,7 +992,7 @@ async function runReviewStructured(
         toolFilter: { allow: config.reviewerTools },
         ...useStructuredOutput ? { outputSchema: VERDICT_SCHEMA } : {},
         maxDepth: (request.agent.session.header.delegationDepth ?? 0) + 1,
-        ...reviewerAgentOptions(config, request.agent.ctx),
+        ...await reviewerAgentOptions(config, request.agent.ctx, controller.signal),
       })
       run = started
       reviewerSessionId = started.id
