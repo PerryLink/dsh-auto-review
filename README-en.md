@@ -180,6 +180,8 @@ Most-used keys:
 | `toolsPolicy.overrides` | `{}` | Per-tool policy: `ai` / `human` / `never` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` matched before the tool table (`reason` / `toolName` / `arguments`) |
 | `reviewerModel` | *(inherit)* | Reviewer model id; unset inherits the session agent's route |
+| `reviewerFallbackModel` | *(none)* | Fallback reviewer model id; after an eligible primary failure (`unavailable` or `schema`), the review retries once on this model. Unset disables fallback |
+| `reviewerFallbackModelProvider` | *(inherits `reviewerModelProvider`)* | LLM provider route for `reviewerFallbackModel` |
 | `reviewerBackend` | `agent` | Reviewer engine: `agent` (generative) or `phocinae` (local non-generative decision service) |
 | `phocinae.minConfidence` | `0.45` | Calibrated-confidence floor for `allow`; unsure allows resolve through `fallbackPolicy` |
 | `fallbackPolicy` | `rejected` | Reviewer failure policy: `rejected` (fail closed) / `delegate` / `allow-once` |
@@ -187,7 +189,7 @@ Most-used keys:
 | `guardFallbackPolicy` | `deny` | Supervision fallback on failure/circuit trip: `deny` / `allow` |
 | `reviewerTimeoutMs` | `60000` | Verdict deadline in ms; expiry triggers `fallbackPolicy` |
 
-See [`docs/configuration.md`](docs/configuration.md) for the **full 36-key schema**, **local Phocinae setup & guards**, and config override examples.
+See [`docs/configuration.md`](docs/configuration.md) for the **full 38-key schema**, **local Phocinae setup & guards**, and config override examples.
 
 ## dsh-eval — agent evaluation engine
 

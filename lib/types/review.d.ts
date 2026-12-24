@@ -186,32 +186,11 @@ export declare function parseVerdict(value: unknown, reasonMaxChars: number): Re
  */
 export declare function buildPhocinaeEvidence(request: ApprovalRequest, override?: OverrideContext, events?: readonly SessionEvent[]): PhocinaeEvidence;
 /**
- * Run one review attempt through whichever seam the host offers, in this order:
- *
- * 1. `startActivation` AND a configured `reviewerPreset` — the activation child
- *    composed from a read-only Agent Preset (dsh 0.2.1+);
- * 2. `start` — the legacy one-shot child with a `toolFilter` allow-list
- *    (dsh <= 0.2.1-alpha);
- * 3. neither — one tool-less `llm` call on the delegating turn's route.
- *
- * The order matters: activation hosts also dropped `toolFilter`, so a child
- * started there without a preset would inherit the parent's full tool surface;
- * requiring the preset keeps that face read-only. A host that exposes both
- * seams is treated as an activation host, because that is the live one. On a
- * `'phocinae'` backend none of the three is used: the local decision service
- * answers one typed question instead. Every path resolves to a
- * {@link ReviewResolution}, and every failure path resolves to a
- * {@link ReviewFailure}: never a grant.
- * @param ctx - the plugin context (`ctx.subagents`, and `ctx.llm` feature-detected).
- * @param config - resolved config (provider, timeout, tools, model, budgets).
- * @param request - the pending approval request (parent, signal, and evidence).
- * @param reviewerSessions - the mount's reviewer-child registry, so the
- *   answerer can refuse the child's own approval asks while the review runs
- *   and the context firewall knows whose steps to strip.
- * @param override - a pending human one-shot override, when one applies.
- * @param bundledPreset - the mount's bundled read-only preset provisioner
- *   (absent in unit tests that call this function directly).
- * @returns the verdict or the failure.
+ * Run one review attempt, then retry once on the configured fallback route
+ * when the primary attempt failed with an eligible category (`unavailable` or
+ * `schema`). A verdict from the primary attempt is returned untouched. A
+ * fallback that also fails returns one merged failure whose `fallback` and
+ * routing fields come from the fallback attempt.
  */
 export declare function runReview(ctx: Context, config: ResolvedConfig, request: ApprovalRequest, reviewerSessions: ReviewerChildren, override?: OverrideContext, bundledPreset?: BundledReviewerPreset, mode?: ReviewMode): Promise<ReviewResolution>;
 /**

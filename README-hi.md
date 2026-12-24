@@ -350,6 +350,8 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `toolsPolicy.overrides` | `{}` | प्रति-टूल नीति: `ai` / `human` / `never` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` टूल तालिका से पहले मिलाया जाता है; `field` `reason` (डिफ़ॉल्ट), `toolName` या `arguments` चुनता है |
 | `reviewerModel` | *(विरासत)* | समीक्षक मॉडल id; अनसेट सत्र एजेंट का रूट विरासत में लेता है |
+| `reviewerFallbackModel` | *(कोई नहीं)* | फ़ॉलबैक समीक्षक मॉडल id; योग्य प्राथमिक विफलता (`unavailable` या `schema`) के बाद समीक्षा इस मॉडल से एक बार पुनः प्रयास करती है। अनसेट फ़ॉलबैक बंद करता है |
+| `reviewerFallbackModelProvider` | *(विरासत `reviewerModelProvider`)* | `reviewerFallbackModel` के लिए LLM प्रदाता रूट |
 | `reviewerBackend` | `agent` | समीक्षक इंजन: `agent` (जनरेटिव समीक्षक) या `phocinae` (स्थानीय गैर-जनरेटिव निर्णय सेवा)। अनसेट `reviewerModel` से अनुमान लगाता है: `Phocinae…` id `phocinae` चुनता है |
 | `phocinae.minConfidence` | `0.45` | `allow` के लिए कैलिब्रेटेड-विश्वास तल; अनिश्चित allow अनुमति देने के बजाय `fallbackPolicy` से हल होता है |
 | `fallbackPolicy` | `rejected` | समीक्षक विफलता: `rejected` (फेल क्लोज़्ड) / `delegate` / `allow-once` |
@@ -357,7 +359,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 | `guardFallbackPolicy` | `deny` | reviewer विफल, बजट समाप्त या circuit खुला होने पर supervision fallback: `deny` (fail closed) / `allow` (host की अनुमति बनाए रखें)। `fallbackPolicy` से अलग |
 | `reviewerTimeoutMs` | `60000` | निर्णय समय-सीमा; समाप्ति पर fallback नीति लागू |
 
-पूर्ण 36-कुंजी स्कीमा, स्थानीय Phocinae सेटअप और सुरक्षा, तथा कॉन्फ़िग ओवरराइड उदाहरणों के लिए [`docs/configuration.md`](docs/configuration.md) देखें।
+पूर्ण 38-कुंजी स्कीमा, स्थानीय Phocinae सेटअप और सुरक्षा, तथा कॉन्फ़िग ओवरराइड उदाहरणों के लिए [`docs/configuration.md`](docs/configuration.md) देखें।
 
 ## FAQ
 

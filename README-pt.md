@@ -350,6 +350,8 @@ Chaves mais usadas:
 | `toolsPolicy.overrides` | `{}` | Política por ferramenta: `ai` / `human` / `never` |
 | `riskRules` | `[]` | `{pattern, policy, field?}` casado antes da tabela de ferramentas; `field` seleciona `reason` (padrão), `toolName` ou `arguments` |
 | `reviewerModel` | *(herdado)* | Id do modelo revisor; não definido herda a rota do agente da sessão |
+| `reviewerFallbackModel` | *(nenhum)* | Id do modelo revisor de reserva; após uma falha principal elegível (`unavailable` ou `schema`), a revisão tenta mais uma vez com este modelo. Não definido desativa o fallback |
+| `reviewerFallbackModelProvider` | *(herda `reviewerModelProvider`)* | Rota do provedor LLM para `reviewerFallbackModel` |
 | `reviewerBackend` | `agent` | Motor do revisor: `agent` (o revisor generativo) ou `phocinae` (o serviço local de decisão não-generativo). Não definido infere por `reviewerModel`: um id `Phocinae…` seleciona `phocinae` |
 | `phocinae.minConfidence` | `0.45` | Piso de confiança calibrada para um `allow`; um allow inseguro resolve por `fallbackPolicy` em vez de conceder |
 | `fallbackPolicy` | `rejected` | Falha do revisor: `rejected` (falha fechada) / `delegate` / `allow-once` |
@@ -357,7 +359,7 @@ Chaves mais usadas:
 | `guardFallbackPolicy` | `deny` | Fallback da supervisão quando o revisor falha, o orçamento acaba ou o circuito está aberto: `deny` (falha fechada) / `allow` (mantém a permissão do host). Separado de `fallbackPolicy` |
 | `reviewerTimeoutMs` | `60000` | Prazo do veredito; na expiração a política de fallback se aplica |
 
-Veja [`docs/configuration.md`](docs/configuration.md) para o **esquema completo de 36 chaves**, a **configuração local do Phocinae e suas proteções** e exemplos de override de configuração.
+Veja [`docs/configuration.md`](docs/configuration.md) para o **esquema completo de 38 chaves**, a **configuração local do Phocinae e suas proteções** e exemplos de override de configuração.
 
 ## FAQ
 

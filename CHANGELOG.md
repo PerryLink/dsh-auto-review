@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- feat(reviewer): opt-in one-shot model fallback (`reviewerFallbackModel` / `reviewerFallbackModelProvider`) after an eligible primary reviewer failure (`unavailable` or `schema`); timeout, cancellation, Phocinae and same-route retries are skipped, and a failing fallback keeps the original `fallbackPolicy` outcome.
+
 ## [0.17.0] - 2026-12-24
 
 ### Changed
