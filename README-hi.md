@@ -11,7 +11,7 @@
 DeepSeek Harness के लिए दूसरे-मॉडल AI अनुमोदन: जब कोई क्रिया sandbox सीमा पार करती है, एक केवल-पठन समीक्षक सबएजेंट साक्ष्य पढ़कर कारण सहित निर्णय लौटाता है, डिफ़ॉल्ट रूप से फेल-क्लोज़्ड। DSH 0.2.1+ पर प्लगइन डिफ़ॉल्ट रूप से एक केवल-पठन Agent Preset पंजीकृत करता है; जिन hosts में preset पंजीकरण नहीं है वहाँ समीक्षा बिना टूल वाली कॉल में डिग्रेड होती है और `/auto-review status` में `degraded: true` दिखता है।
 
 <!-- automd:compat -->
-> संगतता: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · लाइसेंस `Apache-2.0` · `dsh-v0.3.0-rc.4` के साथ संरेखित (2026-12-18; वास्तविक provider कॉल नहीं चलाया गया)
+> संगतता: DSH `>=0.3.0-rc.4 <0.5.0-0` · Node `>=24.9.0 <25` · लाइसेंस `Apache-2.0` · `dsh-v0.3.0-rc.4` के साथ संरेखित (2026-12-18; वास्तविक provider कॉल नहीं चलाया गया)
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -451,7 +451,7 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 
 | सतह | स्थिति |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (निर्भरता ग्राफ़, परीक्षण सूट और scripted मॉडल के साथ real-host contract test, 2026-12-18; वास्तविक provider कॉल नहीं चलाया गया): `engines.dsh >=0.3.0-rc.4 <0.4.0-0`; regression टेस्ट 0.3.x `agent-message` relay और fs-search preset config को कवर करते हैं। |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (निर्भरता ग्राफ़, परीक्षण सूट और scripted मॉडल के साथ real-host contract test, 2026-12-18; वास्तविक provider कॉल नहीं चलाया गया): `engines.dsh >=0.3.0-rc.4 <0.5.0-0`; regression टेस्ट 0.3.x `agent-message` relay और fs-search preset config को कवर करते हैं। |
 | Node | `>=24.9.0 <25` |
 | प्लेटफ़ॉर्म | सभी (host answerer; वैकल्पिक Web समीक्षा पैनल सत्र-प्रोजेक्शन क्षमता से) |
 | मॉडल | कोई भी जनरेटिव मॉडल (समीक्षक सत्र एजेंट का रूट विरासत में लेता है; `reviewerModel` ओवरराइड करता है), या स्थानीय गैर-जनरेटिव `Phocinae-Largha-150M-v1` निर्णय मॉडल (`reviewerBackend: phocinae`) |

@@ -11,7 +11,7 @@
 Aprovação por segundo modelo de IA para o DeepSeek Harness: quando uma ação cruza a fronteira do sandbox, um subagente revisor somente-leitura lê as evidências e devolve um veredito com motivo, falhando fechado por padrão. No DSH 0.2.1+ o plugin registra de série um Agent Preset somente-leitura; se o host não consegue registrar presets, a revisão degrada para uma chamada sem ferramentas e informa isso em `/auto-review status` (`degraded: true`).
 
 <!-- automd:compat -->
-> Compatibilidade: DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Licença `Apache-2.0` · Alinhado com `dsh-v0.3.0-rc.4` (2026-12-18; chamada real a um provider não executada)
+> Compatibilidade: DSH `>=0.3.0-rc.4 <0.5.0-0` · Node `>=24.9.0 <25` · Licença `Apache-2.0` · Alinhado com `dsh-v0.3.0-rc.4` (2026-12-18; chamada real a um provider não executada)
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -451,7 +451,7 @@ Evidência estática: o `dsh-plugin-doctor` K10–K13 reporta `pass` em todas as
 
 | Superfície | Status |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (grafo de dependências, suíte de testes e contrato de host real com um modelo scriptado, 2026-12-18; chamada real a um provider não executada): `engines.dsh >=0.3.0-rc.4 <0.4.0-0`; os testes cobrem o relay `agent-message` de 0.3.x e a configuração fs-search do preset. |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.4` (grafo de dependências, suíte de testes e contrato de host real com um modelo scriptado, 2026-12-18; chamada real a um provider não executada): `engines.dsh >=0.3.0-rc.4 <0.5.0-0`; os testes cobrem o relay `agent-message` de 0.3.x e a configuração fs-search do preset. |
 | Node | `>=24.9.0 <25` |
 | Plataformas | Todas (answerer no host; painel de revisão Web opcional via a capacidade de projeção de sessão) |
 | Modelo | Qualquer modelo generativo (o revisor herda a rota do agente da sessão; `reviewerModel` sobrescreve), ou o modelo de decisão local não-generativo `Phocinae-Largha-150M-v1` (`reviewerBackend: phocinae`) |
