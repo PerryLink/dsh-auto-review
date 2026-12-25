@@ -7,7 +7,7 @@ jobs:
   compat:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: PerryLink/dsh-hcb/.github/actions/check@d94e96214c78577591fa42450b5e52314b1550a1 # main
         with:
           package: dsh-auto-review
