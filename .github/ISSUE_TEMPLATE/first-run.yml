@@ -1,0 +1,44 @@
+name: 首次上手 / 安装卡顿反馈（First-Run Onboarding）
+description: 安装后不知道怎么用、报错或未生效？4 步快速定位（零遥测，仅收集你主动粘贴的脱敏信息）。
+labels: ["onboarding", "triage"]
+body:
+  - type: dropdown
+    id: host_os
+    attributes:
+      label: 1. 你的宿主与操作系统
+      options:
+        - DSH Desktop — Windows
+        - DSH Desktop — macOS
+        - DSH CLI / Web — Windows (PowerShell)
+        - DSH CLI / Web — macOS / Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: 2. 安装渠道
+      options:
+        - DSH Desktop 内置市场（catalog-source.json）
+        - npm（dsh plugin --profile <name> add <pkg>）
+        - git（github:PerryLink/...）
+        - 本地 tarball（.tgz）
+    validations:
+      required: true
+  - type: dropdown
+    id: stuck_step
+    attributes:
+      label: 3. 卡在哪一步？
+      options:
+        - 安装报错（如 not-bundle / ERR_PNPM_IGNORED_BUILDS / 24h 版本回退）
+        - 装完找不到入口（看不见按钮、工具或斜杠命令）
+        - 发了第一句话没反应 / 报错 / 规则全 skipped
+        - 凭据或外部依赖配不通（dsh-keyseam / ffmpeg / 本地服务）
+    validations:
+      required: true
+  - type: textarea
+    id: doctor_output
+    attributes:
+      label: 4. 粘贴脱敏后的自检输出或报错（请勿包含任何密钥/路径隐私）
+      placeholder: "可粘贴 dsh-clinic / dsh-doctor/v1 输出，或复现时发给 DSH 的那句话与报错摘要"
+    validations:
+      required: false

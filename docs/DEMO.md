@@ -34,6 +34,8 @@ mkdir -p "$tmp_home/home"
 
 DSH_HOME="$tmp_home/home" dsh plugin --profile demo add dsh-auto-review
 DSH_HOME="$tmp_home/home" dsh --profile demo --dump-config | grep -A6 'id: dsh-auto-review'
+# Windows PowerShell
+DSH_HOME="$tmp_home/home" dsh --profile demo --dump-config | Select-String 'id: dsh-auto-review'
 ```
 
 Expected: the add command exits 0 and the dump contains the plugin row, e.g.

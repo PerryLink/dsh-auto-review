@@ -47,8 +47,6 @@ dsh plugin --profile web add dsh-auto-review
    ```sh
    # npm 渠道（推荐，已发布版本）
    dsh plugin --profile web add dsh-auto-review
-   # 1024 商店渠道：先 npm i -g dsh1024，再
-   dsh1024 plugin --profile web add dsh-auto-review
    # git 渠道（最新 main；仅开发尝鲜）
    dsh plugin --profile web add github:PerryLink/dsh-auto-review
    ```
@@ -73,7 +71,10 @@ dsh plugin --profile web add dsh-auto-review
 3. **验证与卸载**：
 
    ```sh
+   # macOS / Linux
    dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   # Windows PowerShell
+   dsh --profile web --dump-config | Select-String 'id: dsh-auto-review' -Context 0,4
    # 会话内运行 /auto-review status 查看状态与累计统计
    # 卸载：dsh plugin --profile web remove dsh-auto-review
    ```

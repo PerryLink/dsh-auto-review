@@ -43,12 +43,10 @@ dsh plugin --profile <name> add dsh-auto-review
 1. **इंस्टॉल करें** (एक चैनल चुनें):
 
    ```sh
+   # npm चैनल (अनुशंसित, प्रकाशित रिलीज़)
+   dsh plugin --profile web add dsh-auto-review
    # git चैनल (नवीनतम main; git+https://github.com/PerryLink/dsh-auto-review.git के बराबर)
    dsh plugin --profile web add github:PerryLink/dsh-auto-review
-   # npm चैनल (प्रकाशित रिलीज़)
-   dsh plugin --profile web add dsh-auto-review
-   # 1024 स्टोर चैनल: एक बार npm i -g dsh1024, फिर
-   dsh1024 plugin --profile web add dsh-auto-review
    # tarball चैनल: इस रेपो में pnpm pack करके
    dsh plugin --profile web add ./dsh-auto-review-<version>.tgz
    ```
@@ -82,6 +80,8 @@ dsh plugin --profile <name> add dsh-auto-review
 
    ```sh
    dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   # Windows PowerShell
+   dsh --profile web --dump-config | Select-String 'id: dsh-auto-review'
    ```
 
    ```
@@ -463,7 +463,6 @@ Claude Desktop (`claude_desktop_config.json`) उदाहरण:
 - [OpenSSF Scorecard रिपोर्ट](https://securityscorecards.dev/viewer/?uri=github.com/PerryLink/dsh-auto-review) ([.github/workflows/scorecard.yml](.github/workflows/scorecard.yml) द्वारा संचालित)
 - [dsh-plugin-doctor सत्यापन रिपोर्ट](https://github.com/PerryLink/dsh-plugin-doctor#verified-徽章) (K10–K13 सभी `pass`; यह रेपो [.github/workflows/plugin-doctor.yml](.github/workflows/plugin-doctor.yml) गेट भी चलाता है)
 - [DSH Market](https://dsh.market/) (सूचीबद्ध)
-- **1024 स्टोर चैनल**: एक बार `npm i -g dsh1024`, फिर `dsh1024 plugin --profile web add dsh-auto-review` ([deepseek1024.com](https://deepseek1024.com) इंस्टॉल रैंकिंग में गिना जाता है)
 - [इकोसिस्टम नॉलेज बेस](https://perrylink.github.io/dsh-plugin-guide/) — मापे गए आँकड़े, मार्केटिंग नहीं: प्लगइन डेवलपमेंट गाइड · चयन डेटा · रखरखाव मानदंड
 
 ## डेवलपमेंट

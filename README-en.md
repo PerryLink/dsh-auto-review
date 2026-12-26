@@ -47,8 +47,6 @@ When an action crosses the sandbox boundary, the plugin delegates the approval d
    ```sh
    # npm channel (recommended, published releases)
    dsh plugin --profile web add dsh-auto-review
-   # 1024 store channel: npm i -g dsh1024 once, then
-   dsh1024 plugin --profile web add dsh-auto-review
    # git channel (latest main; development only)
    dsh plugin --profile web add github:PerryLink/dsh-auto-review
    ```
@@ -73,7 +71,10 @@ When an action crosses the sandbox boundary, the plugin delegates the approval d
 3. **Verify & uninstall**:
 
    ```sh
+   # macOS / Linux
    dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   # Windows PowerShell
+   dsh --profile web --dump-config | Select-String 'id: dsh-auto-review' -Context 0,4
    # Run /auto-review status in a session to inspect state and stats
    # Uninstall: dsh plugin --profile web remove dsh-auto-review
    ```

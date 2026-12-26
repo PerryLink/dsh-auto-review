@@ -43,12 +43,10 @@ Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a de
 1. **Instale** (escolha um canal):
 
    ```sh
+   # canal npm (recomendado, versões publicadas)
+   dsh plugin --profile web add dsh-auto-review
    # canal git (último main; equivalente a git+https://github.com/PerryLink/dsh-auto-review.git)
    dsh plugin --profile web add github:PerryLink/dsh-auto-review
-   # canal npm (versões publicadas)
-   dsh plugin --profile web add dsh-auto-review
-   # canal da loja 1024: npm i -g dsh1024 uma vez e depois
-   dsh1024 plugin --profile web add dsh-auto-review
    # canal tarball: pnpm pack neste repo e depois
    dsh plugin --profile web add ./dsh-auto-review-<version>.tgz
    ```
@@ -82,6 +80,8 @@ Quando uma ação cruza a fronteira do sandbox, o `dsh-auto-review` entrega a de
 
    ```sh
    dsh --profile web --dump-config | grep -A4 'id: dsh-auto-review'
+   # Windows PowerShell
+   dsh --profile web --dump-config | Select-String 'id: dsh-auto-review'
    ```
 
    ```
@@ -463,7 +463,6 @@ Evidência estática: o `dsh-plugin-doctor` K10–K13 reporta `pass` em todas as
 - [Relatório OpenSSF Scorecard](https://securityscorecards.dev/viewer/?uri=github.com/PerryLink/dsh-auto-review) (alimentado por [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml))
 - [Relatório de verificação dsh-plugin-doctor](https://github.com/PerryLink/dsh-plugin-doctor#verified-徽章) (K10–K13 todos `pass`; este repo também roda um gate [.github/workflows/plugin-doctor.yml](.github/workflows/plugin-doctor.yml))
 - [DSH Market](https://dsh.market/) (listado)
-- **Canal da loja 1024**: `npm i -g dsh1024` uma vez, depois `dsh1024 plugin --profile web add dsh-auto-review` (conta para o ranking de instalações do [deepseek1024.com](https://deepseek1024.com))
 - [Base de conhecimento do ecossistema](https://perrylink.github.io/dsh-plugin-guide/) — dados medidos, não marketing: guia de desenvolvimento de plugins · dados de seleção · critérios de manutenção
 
 ## Desenvolvimento
