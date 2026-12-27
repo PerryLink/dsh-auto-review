@@ -102,8 +102,8 @@ async function mountRealHost(): Promise<{
   ctx.llm.registerAdapter(['mock'], adapter)
   ctx.provide('commands', { register: () => () => undefined })
   const agentFactory = (ctx as unknown as {
-    agents?: { create?: (...args: unknown[]) => Promise<typeof parent> }
-    agentLoop?: { create?: (...args: unknown[]) => Promise<typeof parent> }
+    agents?: { create?: (...args: unknown[]) => Promise<any> }
+    agentLoop?: { create?: (...args: unknown[]) => Promise<any> }
   })
   const createAgent = agentFactory.agentLoop?.create?.bind(agentFactory.agentLoop)
     ?? agentFactory.agents?.create?.bind(agentFactory.agents)

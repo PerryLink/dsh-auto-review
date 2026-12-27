@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-28
+
+- Compatibility: fix DSH `0.4.0-rc.1` typecheck/CI gates and republish.
+
 ## [0.17.3] - 2026-12-27
 
 - Compatibility: support DeepSeek Harness `0.4.0-rc.1` and Node `>=24.9.0 <25 || >=26.13.1`.
