@@ -1328,9 +1328,11 @@ export class AutoReviewRuntime {
    * @returns a shallow copy carrying the combined signal.
    */
   private reviewerRequest(request: ApprovalRequest): ApprovalRequest {
-    const signal = request.signal === undefined
-      ? this.disposal.signal
-      : AbortSignal.any([request.signal, this.disposal.signal])
+    const fiberSignal = (this.ctx as unknown as { fiber?: { signal?: AbortSignal } }).fiber?.signal
+    const signals: AbortSignal[] = [this.disposal.signal]
+    if (request.signal !== undefined) signals.push(request.signal)
+    if (fiberSignal instanceof AbortSignal) signals.push(fiberSignal)
+    const signal = signals.length === 1 ? this.disposal.signal : AbortSignal.any(signals)
     return { ...request, signal }
   }
 

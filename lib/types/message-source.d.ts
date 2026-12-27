@@ -32,5 +32,13 @@ declare module '@deepseek-ai/dsh-llm/message' {
         } & DshContextFormed;
     }
 }
+declare module '@deepseek-ai/dsh-llm/types' {
+    interface MessageSourceMap {
+        /** A session notice `dsh-auto-review` injected (the `/auto-review on|off` switch and the circuit-breaker abort warning). */
+        'auto-review': {
+            kind: 'auto-review';
+        } & DshContextFormed;
+    }
+}
 export {};
 //# sourceMappingURL=message-source.d.ts.map

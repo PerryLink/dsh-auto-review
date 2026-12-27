@@ -101,7 +101,14 @@ async function mountRealHost(): Promise<{
   const adapter = new VerdictAdapter([textVerdict()])
   ctx.llm.registerAdapter(['mock'], adapter)
   ctx.provide('commands', { register: () => () => undefined })
-  const parent = await ctx.agentLoop.create(brandString<SessionId>('parent-host'), {
+  const agentFactory = (ctx as unknown as {
+    agents?: { create?: (...args: unknown[]) => Promise<typeof parent> }
+    agentLoop?: { create?: (...args: unknown[]) => Promise<typeof parent> }
+  })
+  const createAgent = agentFactory.agentLoop?.create?.bind(agentFactory.agentLoop)
+    ?? agentFactory.agents?.create?.bind(agentFactory.agents)
+  if (!createAgent) throw new Error('Neither ctx.agents.create nor ctx.agentLoop.create is available')
+  const parent = await createAgent(brandString<SessionId>('parent-host'), {
     provider: 'mock',
     model: 'mock',
   }, { cwd: root })
@@ -121,7 +128,7 @@ async function mountRealHost(): Promise<{
   return { ctx, parent, adapter, callId }
 }
 
-describe('real-host reviewer contract (DSH 0.4.0-alpha.1)', () => {
+describe('real-host reviewer contract (DSH 0.4.0-rc.1)', () => {
   it('admits the relayed task, runs the bundled read-only preset, and settles a JSON text verdict', async () => {
     const { ctx, parent, adapter, callId } = await mountRealHost()
     const outcome = await ctx.approval.request({

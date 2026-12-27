@@ -32,4 +32,12 @@ declare module '@deepseek-ai/dsh-llm/message' {
   }
 }
 
+// DSH 0.4.0-alpha.3 / 0.4.0-rc.1 moved MessageSourceMap augmentation to '@deepseek-ai/dsh-llm/types'.
+declare module '@deepseek-ai/dsh-llm/types' {
+  interface MessageSourceMap {
+    /** A session notice `dsh-auto-review` injected (the `/auto-review on|off` switch and the circuit-breaker abort warning). */
+    'auto-review': { kind: 'auto-review' } & DshContextFormed
+  }
+}
+
 export {}
