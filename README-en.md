@@ -11,7 +11,7 @@
 Second-model AI approval plugin for DeepSeek Harness: when an action crosses the sandbox boundary, a read-only reviewer subagent (or the local Phocinae decision model) reads the evidence and returns a verdict with a reason, fail-closed by default. On `>=0.4.0-rc.1` hosts it registers a bundled read-only Agent Preset out of the box; hosts without preset registration degrade to a tool-less review and report `degraded: true` in `/auto-review status`.
 
 <!-- automd:compat -->
-> Compatibility: DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25` · License `Apache-2.0` · Aligned with `dsh-v0.4.0-rc.1` (2026-12-24; live-provider reviewer call not exercised)
+> Compatibility: DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25 || >=26.13.1` · License `Apache-2.0` · Aligned with `dsh-v0.4.0-rc.1` (2026-12-24; live-provider reviewer call not exercised)
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -259,7 +259,7 @@ All shared listeners delegate via `next()` so no listener starves another:
 | Surface | Status |
 |---|---|
 | Harness | DeepSeek Harness `>=0.4.0-rc.1 <0.5.0-0` (aligned with `dsh-v0.4.0-rc.1`, 2026-12-24) |
-| Node | `>=24.9.0 <25` |
+| Node | `>=24.9.0 <25 || >=26.13.1` |
 | Platforms | All (host answerer; optional Web review panel requires session-projection support) |
 | Model | Any generative model (inherits session route by default), or local non-generative `Phocinae-Largha-150M-v1` |
 

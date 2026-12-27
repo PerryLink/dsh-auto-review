@@ -11,7 +11,7 @@
 面向 DeepSeek Harness 的第二模型 AI 审批插件：当动作越过沙箱边界，一个只读审查子代理（或本地 Phocinae 决策模型）读取证据并返回带理由的裁决，默认失败关闭。在 `>=0.4.0-rc.1` 宿主上开箱自动注册随包只读 Agent Preset；宿主不具备 preset 注册能力时自动降级为无工具审查，并在 `/auto-review status` 显式标注 `degraded: true`。
 
 <!-- automd:compat -->
-> 兼容性：DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25` · 协议 `Apache-2.0` · 最近对齐 `dsh-v0.4.0-rc.1`（2026-12-24，真实 provider 审查调用未跑）
+> 兼容性：DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25 || >=26.13.1` · 协议 `Apache-2.0` · 最近对齐 `dsh-v0.4.0-rc.1`（2026-12-24，真实 provider 审查调用未跑）
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -264,7 +264,7 @@ No recent denial #2 in this session (0 recorded).
 | 方面 | 状态 |
 |---|---|
 | 宿主 | DeepSeek Harness `>=0.4.0-rc.1 <0.5.0-0`（已对齐 `dsh-v0.4.0-rc.1`，2026-12-18） |
-| Node | `>=24.9.0 <25` |
+| Node | `>=24.9.0 <25 || >=26.13.1` |
 | 平台 | 全平台（宿主 answerer；Web 审查面板需宿主提供会话投影能力） |
 | 模型 | 任意生成式模型（默认继承会话路由），或本机非生成式 `Phocinae-Largha-150M-v1` |
 
