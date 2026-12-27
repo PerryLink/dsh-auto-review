@@ -46,8 +46,8 @@ if (typeof dshEngine === 'string' && false) {
 }
 
 const nodeEngine = pkg.engines?.node
-if (nodeEngine !== '>=24.9.0 <25') {
-  warnings.push(`engines.node is "${nodeEngine ?? '<missing>'}"; expected ">=24.9.0 <25"`)
+if (nodeEngine !== '>=24.9.0 <25 || >=26.13.1') {
+  warnings.push(`engines.node is "${nodeEngine ?? '<missing>'}"; expected ">=24.9.0 <25 || >=26.13.1"`)
 }
 
 if (fs.existsSync(path.join(root, 'CHANGELOG.md'))) {
