@@ -59,6 +59,8 @@ dsh plugin --profile web add dsh-auto-review
    仅 `git` 渠道在隔离 `prepare` 构建时会拉入伴生 `dsh-eval` 依赖的 `koffi`/`node-pty`；若遇到 `ERR_PNPM_IGNORED_BUILDS`，请将 `dsh` CLI 打印的 `allowBuilds` 键加入该 profile 目录的 `pnpm-workspace.yaml` 后重试（`dsh` CLI 无 `approve-builds` 子命令）。
 
    > **行 id 迁移说明：** bundle 行 id 已统一为 `dsh-auto-review`（早期为 `auto-review`），避免与官方 Auto 插件冲突；若旧 profile patch 仍指向 `auto-review` 请同步更新。`/auto-review` 命令名与服务名不变，可选 invariant 行为 `dsh-auto-review-invariant`。
+   >
+   > **DSH 0.4.1-alpha.1 共存说明：** 上游 `master` 正在演进官方 `@deepseek-ai/dsh-experimental-auto-review`（新增 `AUTO_REVIEW_STOPPED` / `AUTO_REVIEW_USER_REJECTED` / `AUTO_PRESET_UNAVAILABLE`、要求同时具备 `workspace-write` 与 `danger-full-access` 权限，并支持 `auxiliary-model-auto-review` 模型覆写）。同一 profile 下请勿同时启用官方实验性 auto-review 与本插件，避免审批拦截器重复抢占或语义冲突。
 
 2. **最小配置**（随附 patch 默认 AI 审查 `bash`、`write`、`pwsh`、`powershell`，其余工具含 `edit` 均委派给人类）：
 
