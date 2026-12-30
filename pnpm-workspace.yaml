@@ -5,6 +5,7 @@ packages:
 # CI frozen-lockfile) resolve regardless of the clock.
 minimumReleaseAgeExclude:
   - '@deepseek-ai/*'
+  - '@perrylink/dsh-core@0.1.0'
 allowBuilds:
   # Lifecycle scripts of these packages only validate or restore their shipped
   # prebuilt native binaries (no compilation); allow them so the isolated
