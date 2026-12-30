@@ -48,7 +48,7 @@ export default defineConfig([
     fixedExtension: false,
     deps: {
       // Every @deepseek-ai peer resolves at runtime from the host profile.
-      neverBundle: [/^node:/, /^@deepseek-ai\//],
+      neverBundle: [/^node:/, /^@deepseek-ai\//, /^@perrylink\/dsh-core(?:\/|$)/],
       // zod + yaml are non-peer dependencies: bundle them so the node faces
       // stay self-contained when a profile resolves the package outside
       // pnpm's tree.
@@ -68,7 +68,7 @@ export default defineConfig([
     deps: {
       // The composition rows and every @deepseek-ai runtime resolve from the
       // package's own node_modules (exact-pinned dependencies).
-      neverBundle: [/^node:/, /^@deepseek-ai\//],
+      neverBundle: [/^node:/, /^@deepseek-ai\//, /^@perrylink\/dsh-core(?:\/|$)/],
       alwaysBundle: ['zod', 'yaml'],
     },
   },
@@ -85,7 +85,7 @@ export default defineConfig([
     deps: {
       // The standalone reviewer reuses src/cache.ts (node:crypto) and
       // src/config.ts (schemastery, an existing peer) — no new dependencies.
-      neverBundle: [/^node:/, /^@deepseek-ai\//],
+      neverBundle: [/^node:/, /^@deepseek-ai\//, /^@perrylink\/dsh-core(?:\/|$)/],
       alwaysBundle: ['zod', 'yaml'],
     },
   },

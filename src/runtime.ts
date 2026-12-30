@@ -11,6 +11,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm/message'
+import { isFiberLive, registerSafeEffect } from '@perrylink/dsh-core/runtime/lifecycle'
 // Type-only: declares this plugin's producer-owned message source kind.
 import type {} from './message-source.ts'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
@@ -2060,8 +2061,7 @@ export class AutoReviewRuntime {
  * @param config - raw plugin config.
  */
 export function apply(ctx: Context, config: Config): void {
-  const fiber = (ctx as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
-  if (fiber?.isDisposed || fiber?.signal?.aborted) return
+  if (!isFiberLive(ctx)) return
   const resolved = resolveConfig(config)
   // `turns: 0` is a legitimate opt-out (see ContextBudgetConfig), but combined
   // with any `ai` policy it is the deny-everything configuration for the
@@ -2090,10 +2090,10 @@ export function apply(ctx: Context, config: Config): void {
   const reviewerPreset = new BundledReviewerPreset()
   const runtime = new AutoReviewRuntime(ctx, resolved, reviewerPreset)
   // Unloading the plugin clears any pending circuit-breaker abort-turn timer.
-  ctx.effect(() => () => runtime.dispose(), 'dsh-auto-review: runtime teardown')
+  registerSafeEffect(ctx, () => () => runtime.dispose(), 'dsh-auto-review: runtime teardown')
   // The bundled preset is registered inside this mount's effect scope, so
   // unloading the plugin removes it from the host's preset roster again.
-  ctx.effect(() => async () => { await reviewerPreset.dispose() }, 'dsh-auto-review: reviewer preset teardown')
+  registerSafeEffect(ctx, () => async () => { await reviewerPreset.dispose() }, 'dsh-auto-review: reviewer preset teardown')
   warnWhenReviewerDegraded(ctx, resolved, reviewerPreset)
   // The resolved runtime is also published as a service so in-process
   // consumers (the dsh-eval engine) read the exact mounted configuration
@@ -2110,22 +2110,21 @@ export function apply(ctx: Context, config: Config): void {
   // ran. Prepending keeps the documented contract intact: every path that does
   // not claim (gate off, `human`/`never` policy, budget exhausted, circuit
   // open) still delegates with `next()` to the same chain.
-  const runtimeFiber = (ctx as unknown as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
-  ctx.on('approval/request', (request, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.answer(request, next)), { prepend: true })
-  ctx.on('tools/post-execute', (exec, result, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.injectDenyReason(exec, result, next)))
+  ctx.on('approval/request', (request, next) => (!isFiberLive(ctx) ? next() : runtime.answer(request, next)), { prepend: true })
+  ctx.on('tools/post-execute', (exec, result, next) => (!isFiberLive(ctx) ? next() : runtime.injectDenyReason(exec, result, next)))
   // Confine reviewer children's read-only tools (`read`/`glob`/`grep`) to the
   // workspace `cwd` via `realpath` unless `allowExternalRead` is enabled.
-  ctx.on('tools/pre-execute', (exec, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.guardReviewerReadSurface(exec, next)), { prepend: true })
+  ctx.on('tools/pre-execute', (exec, next) => (!isFiberLive(ctx) ? next() : runtime.guardReviewerReadSurface(exec, next)), { prepend: true })
   // Optional preventive supervision. Only a base `allow` is reviewed; the
   // listener wraps the chain and returns every non-allow decision unchanged.
   if (resolved.guardAutoAllowed) {
-    ctx.on('tools/pre-execute', (exec, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.supervise(exec, next)), { prepend: true })
+    ctx.on('tools/pre-execute', (exec, next) => (!isFiberLive(ctx) ? next() : runtime.supervise(exec, next)), { prepend: true })
   }
   // `prepend: true` puts the firewall OUTSIDE every pre-step listener already
   // registered, so it sees the final message list and removes injected
   // context whoever added it — the loop's own runtime-context snapshot
   // included. Non-reviewer steps pass through untouched.
-  ctx.on('agent/pre-step', (payload, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.guardReviewerContext(payload, next)), { prepend: true })
+  ctx.on('agent/pre-step', (payload, next) => (!isFiberLive(ctx) ? next() : runtime.guardReviewerContext(payload, next)), { prepend: true })
   ctx.commands.register({
     name: 'auto-review',
     description: messages(resolved.language).description,
@@ -2137,19 +2136,17 @@ export function apply(ctx: Context, config: Config): void {
   // row so there is exactly one editor. Optional: hosts without `settings`
   // still load the rest of the plugin.
   ctx.inject(['settings'], (scope) => {
-    const scopeFiber = (scope as unknown as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
-    if (fiber?.isDisposed || fiber?.signal?.aborted || scopeFiber?.isDisposed || scopeFiber?.signal?.aborted) return
-    scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
+    if (!isFiberLive(ctx) || !isFiberLive(scope)) return
+    registerSafeEffect(scope, () => scope.settings.configure({ auto: false }, ctx.fiber))
   })
   // Always wait for the optional capability: a service that activates just
   // after this plugin would otherwise be skipped by an early `ctx.get` probe.
   ctx.inject(['sessionProjections'], async (scope) => {
-    const scopeFiber = (scope as unknown as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
-    if (fiber?.isDisposed || fiber?.signal?.aborted || scopeFiber?.isDisposed || scopeFiber?.signal?.aborted) return
+    if (!isFiberLive(ctx) || !isFiberLive(scope)) return
     const handle = await scope.sessionProjections.register(
       makeAutoReviewProjection(resolved.enableByDefault, state => runtime.livePanelView(state)),
     )
-    if (fiber?.isDisposed || fiber?.signal?.aborted || scopeFiber?.isDisposed || scopeFiber?.signal?.aborted) {
+    if (!isFiberLive(ctx) || !isFiberLive(scope)) {
       if (typeof handle === 'function') (handle as () => void)()
       else await (handle as { dispose?: () => Promise<void> | void } | undefined)?.dispose?.()
     }
