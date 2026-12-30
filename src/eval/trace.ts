@@ -268,6 +268,57 @@ export function collectTrace(sessionId: SessionId, events: readonly SessionEvent
         })
         break
       }
+      default: {
+        // PTC Agent Mode (DSH 0.4.1-alpha.1 default) emits `tool/ptc-dispatch-start`
+        // and `tool/ptc-dispatch` (legacy `tool/code-dispatch*`) for sub-calls inside
+        // `run_code`. Read structurally so eval traces stay complete across 0.4.0/0.4.1.
+        const raw = event as unknown as {
+          type?: string
+          data?: {
+            subCallId?: string
+            callId?: string
+            name?: string
+            arguments?: unknown
+            output?: unknown
+            result?: unknown
+            isError?: boolean
+            error?: { name?: string; code?: string }
+          }
+        }
+        const isStart = raw.type === 'tool/ptc-dispatch-start' || raw.type === 'tool/code-dispatch-start'
+        const isSettled = raw.type === 'tool/ptc-dispatch' || raw.type === 'tool/code-dispatch'
+        if ((isStart || isSettled) && raw.data !== undefined) {
+          const callId = raw.data.subCallId ?? raw.data.callId
+          if (typeof callId === 'string' && callId !== '') {
+            const argsStr = typeof raw.data.arguments === 'string'
+              ? raw.data.arguments
+              : raw.data.arguments === undefined ? '' : JSON.stringify(raw.data.arguments)
+            if (isStart || !toolCalls.some(c => c.callId === callId)) {
+              toolCalls.push({
+                callId,
+                name: typeof raw.data.name === 'string' ? raw.data.name : 'ptc_tool',
+                arguments: argsStr,
+                ...((): { argumentsJson?: unknown } => {
+                  const parsed = tryParseJson(argsStr)
+                  return parsed === undefined ? {} : { argumentsJson: parsed }
+                })(),
+              })
+            }
+            if (isSettled) {
+              const outVal = raw.data.output ?? raw.data.result
+              const outText = typeof outVal === 'string' ? outVal : outVal === undefined ? '' : JSON.stringify(outVal)
+              resultsByCall.set(callId, {
+                text: outText,
+                isError: raw.data.isError === true || raw.data.error !== undefined,
+                ...(raw.data.error !== undefined
+                  ? { error: { name: raw.data.error.name ?? 'Error', code: raw.data.error.code ?? 'PTC_ERROR' } }
+                  : {}),
+              })
+            }
+          }
+        }
+        break
+      }
       case 'assistant/message': {
         const joined = contentText(event.data.message.content as readonly { type: string }[])
         if (joined !== '') finalOutput = joined
@@ -335,7 +386,6 @@ export function collectTrace(sessionId: SessionId, events: readonly SessionEvent
         }
         break
       }
-      default: break
     }
   }
   for (const call of toolCalls) {

@@ -18,7 +18,7 @@ import process from 'node:process'
 const result = spawnSync(
   'pnpm',
   ['install', '--frozen-lockfile', '--lockfile-only', '--ignore-scripts'],
-  { stdio: 'inherit', shell: process.platform === 'win32' },
+  { stdio: 'inherit', shell: process.platform === 'win32', windowsHide: true },
 )
 
 if (result.status !== 0) {

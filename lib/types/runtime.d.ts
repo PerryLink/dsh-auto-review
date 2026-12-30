@@ -292,13 +292,11 @@ export declare class AutoReviewRuntime {
      * @returns the closed approval outcome.
      */
     /**
-     * The request handed to the reviewer: the caller's own signal combined with
-     * this mount's disposal signal. Delegation paths keep the original request
-     * so unloading the plugin never cancels a human answerer's pending prompt.
-     * @param request - the pending approval request.
-     * @returns a shallow copy carrying the combined signal.
+     * Run a reviewer invocation with a leak-free scoped AbortController combining
+     * this mount's disposal signal, the caller's signal, and the Cordis fiber signal.
+     * Avoids AbortSignal.any([shortLived, longLived]) listener retention in Node 24/26.
      */
-    private reviewerRequest;
+    private withReviewerRequest;
     private review;
     /**
      * Append the fallback verdict event and apply the configured fallback

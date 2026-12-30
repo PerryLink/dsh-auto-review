@@ -21,7 +21,7 @@ function binOf(packageName, binKey) {
 }
 
 function run(bin, args) {
-  const result = spawnSync(process.execPath, [bin, ...args], { stdio: 'inherit' })
+  const result = spawnSync(process.execPath, [bin, ...args], { stdio: 'inherit', windowsHide: true })
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) process.exit(result.status ?? 1)
 }

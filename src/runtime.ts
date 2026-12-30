@@ -996,10 +996,10 @@ export class AutoReviewRuntime {
         resolution = { ...hit }
         cached = true
       } else {
-        resolution = await runReview(
-          this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions,
+        resolution = await this.withReviewerRequest(request, (scoped) => runReview(
+          this.ctx, this.config, scoped, this.reviewerSessions,
           override, this.reviewerPreset, 'supervision',
-        )
+        ))
         if (!isReviewFailure(resolution)) {
           this.supervisionCache.set(cacheKey, {
             decision: resolution.decision,
@@ -1011,10 +1011,10 @@ export class AutoReviewRuntime {
         }
       }
     } else {
-      resolution = await runReview(
-        this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions,
+      resolution = await this.withReviewerRequest(request, (scoped) => runReview(
+        this.ctx, this.config, scoped, this.reviewerSessions,
         override, this.reviewerPreset, 'supervision',
-      )
+      ))
     }
     const durationMs = Date.now() - started
     if (this.disposed) return { kind: 'deny', reason: 'auto-review supervision aborted: plugin disposed.' }
@@ -1321,19 +1321,41 @@ export class AutoReviewRuntime {
    * @returns the closed approval outcome.
    */
   /**
-   * The request handed to the reviewer: the caller's own signal combined with
-   * this mount's disposal signal. Delegation paths keep the original request
-   * so unloading the plugin never cancels a human answerer's pending prompt.
-   * @param request - the pending approval request.
-   * @returns a shallow copy carrying the combined signal.
+   * Run a reviewer invocation with a leak-free scoped AbortController combining
+   * this mount's disposal signal, the caller's signal, and the Cordis fiber signal.
+   * Avoids AbortSignal.any([shortLived, longLived]) listener retention in Node 24/26.
    */
-  private reviewerRequest(request: ApprovalRequest): ApprovalRequest {
+  private async withReviewerRequest<T>(
+    request: ApprovalRequest,
+    fn: (scopedRequest: ApprovalRequest) => Promise<T>,
+  ): Promise<T> {
     const fiberSignal = (this.ctx as unknown as { fiber?: { signal?: AbortSignal } }).fiber?.signal
-    const signals: AbortSignal[] = [this.disposal.signal]
-    if (request.signal !== undefined) signals.push(request.signal)
-    if (fiberSignal instanceof AbortSignal) signals.push(fiberSignal)
-    const signal = signals.length === 1 ? this.disposal.signal : AbortSignal.any(signals)
-    return { ...request, signal }
+    const sources: AbortSignal[] = [this.disposal.signal]
+    if (request.signal !== undefined && request.signal !== this.disposal.signal) {
+      sources.push(request.signal)
+    }
+    if (fiberSignal instanceof AbortSignal && !sources.includes(fiberSignal)) {
+      sources.push(fiberSignal)
+    }
+    if (sources.length === 1) {
+      return fn({ ...request, signal: this.disposal.signal })
+    }
+    const alreadyAborted = sources.find((s) => s.aborted)
+    if (alreadyAborted !== undefined) {
+      return fn({ ...request, signal: alreadyAborted })
+    }
+    const controller = new AbortController()
+    const cleanups: Array<() => void> = []
+    for (const s of sources) {
+      const onAbort = () => controller.abort(s.reason)
+      s.addEventListener('abort', onAbort, { once: true })
+      cleanups.push(() => s.removeEventListener('abort', onAbort))
+    }
+    try {
+      return await fn({ ...request, signal: controller.signal })
+    } finally {
+      for (const off of cleanups) off()
+    }
   }
 
   private async review(
@@ -1355,7 +1377,7 @@ export class AutoReviewRuntime {
         resolution = { ...hit }
         cached = true
       } else {
-        resolution = await runReview(this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions, override, this.reviewerPreset)
+        resolution = await this.withReviewerRequest(request, (scoped) => runReview(this.ctx, this.config, scoped, this.reviewerSessions, override, this.reviewerPreset))
         if (!isReviewFailure(resolution)) {
           this.cache.set(cacheKey, {
             decision: resolution.decision,
@@ -1367,7 +1389,7 @@ export class AutoReviewRuntime {
         }
       }
     } else {
-      resolution = await runReview(this.ctx, this.config, this.reviewerRequest(request), this.reviewerSessions, override, this.reviewerPreset)
+      resolution = await this.withReviewerRequest(request, (scoped) => runReview(this.ctx, this.config, scoped, this.reviewerSessions, override, this.reviewerPreset))
     }
     const durationMs = Date.now() - started
     if (this.disposed) return 'rejected'
@@ -2038,6 +2060,8 @@ export class AutoReviewRuntime {
  * @param config - raw plugin config.
  */
 export function apply(ctx: Context, config: Config): void {
+  const fiber = (ctx as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
+  if (fiber?.isDisposed || fiber?.signal?.aborted) return
   const resolved = resolveConfig(config)
   // `turns: 0` is a legitimate opt-out (see ContextBudgetConfig), but combined
   // with any `ai` policy it is the deny-everything configuration for the
@@ -2086,21 +2110,22 @@ export function apply(ctx: Context, config: Config): void {
   // ran. Prepending keeps the documented contract intact: every path that does
   // not claim (gate off, `human`/`never` policy, budget exhausted, circuit
   // open) still delegates with `next()` to the same chain.
-  ctx.on('approval/request', (request, next) => runtime.answer(request, next), { prepend: true })
-  ctx.on('tools/post-execute', (exec, result, next) => runtime.injectDenyReason(exec, result, next))
+  const runtimeFiber = (ctx as unknown as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
+  ctx.on('approval/request', (request, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.answer(request, next)), { prepend: true })
+  ctx.on('tools/post-execute', (exec, result, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.injectDenyReason(exec, result, next)))
   // Confine reviewer children's read-only tools (`read`/`glob`/`grep`) to the
   // workspace `cwd` via `realpath` unless `allowExternalRead` is enabled.
-  ctx.on('tools/pre-execute', (exec, next) => runtime.guardReviewerReadSurface(exec, next), { prepend: true })
+  ctx.on('tools/pre-execute', (exec, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.guardReviewerReadSurface(exec, next)), { prepend: true })
   // Optional preventive supervision. Only a base `allow` is reviewed; the
   // listener wraps the chain and returns every non-allow decision unchanged.
   if (resolved.guardAutoAllowed) {
-    ctx.on('tools/pre-execute', (exec, next) => runtime.supervise(exec, next), { prepend: true })
+    ctx.on('tools/pre-execute', (exec, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.supervise(exec, next)), { prepend: true })
   }
   // `prepend: true` puts the firewall OUTSIDE every pre-step listener already
   // registered, so it sees the final message list and removes injected
   // context whoever added it — the loop's own runtime-context snapshot
   // included. Non-reviewer steps pass through untouched.
-  ctx.on('agent/pre-step', (payload, next) => runtime.guardReviewerContext(payload, next), { prepend: true })
+  ctx.on('agent/pre-step', (payload, next) => (runtimeFiber?.isDisposed || runtimeFiber?.signal?.aborted ? next() : runtime.guardReviewerContext(payload, next)), { prepend: true })
   ctx.commands.register({
     name: 'auto-review',
     description: messages(resolved.language).description,
@@ -2112,14 +2137,22 @@ export function apply(ctx: Context, config: Config): void {
   // row so there is exactly one editor. Optional: hosts without `settings`
   // still load the rest of the plugin.
   ctx.inject(['settings'], (scope) => {
+    const scopeFiber = (scope as unknown as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
+    if (fiber?.isDisposed || fiber?.signal?.aborted || scopeFiber?.isDisposed || scopeFiber?.signal?.aborted) return
     scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
   })
   // Always wait for the optional capability: a service that activates just
   // after this plugin would otherwise be skipped by an early `ctx.get` probe.
   ctx.inject(['sessionProjections'], async (scope) => {
-    await scope.sessionProjections.register(
+    const scopeFiber = (scope as unknown as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
+    if (fiber?.isDisposed || fiber?.signal?.aborted || scopeFiber?.isDisposed || scopeFiber?.signal?.aborted) return
+    const handle = await scope.sessionProjections.register(
       makeAutoReviewProjection(resolved.enableByDefault, state => runtime.livePanelView(state)),
     )
+    if (fiber?.isDisposed || fiber?.signal?.aborted || scopeFiber?.isDisposed || scopeFiber?.signal?.aborted) {
+      if (typeof handle === 'function') (handle as () => void)()
+      else await (handle as { dispose?: () => Promise<void> | void } | undefined)?.dispose?.()
+    }
   })
 }
 

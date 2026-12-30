@@ -94,10 +94,11 @@ try {
     cwd: scratch,
     stdio: 'inherit',
     shell: true,
+    windowsHide: true,
   })
   if (install.error !== undefined) throw install.error
   if (install.status !== 0) fail(`pnpm install of the tarball failed (exit ${install.status ?? 1})`)
-  const load = spawnSync(process.execPath, [checkFile], { cwd: scratch, stdio: 'inherit' })
+  const load = spawnSync(process.execPath, [checkFile], { cwd: scratch, stdio: 'inherit', windowsHide: true })
   if (load.error !== undefined) throw load.error
   if (load.status !== 0) fail(`loading the installed package failed (exit ${load.status ?? 1})`)
 } finally {
