@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.17.5] - 2027-01-02
+
+- Docs: standardize the 11-language READMEs, market docs, and documentation gate.
+- Release: patch version bump.
+
 ## [0.17.4] - 2026-12-28
 
 - Compatibility: fix DSH `0.4.0-rc.1` typecheck/CI gates and republish.
