@@ -18,7 +18,7 @@ Aprovação por segundo modelo de IA para o DeepSeek Harness: quando uma ação 
 > Downloads acumulados no npm: **32,917** (2026-08-15 a 2026-12-21, [API oficial](https://api.npmjs.org/downloads/point/2026-08-15:2026-12-21/dsh-auto-review); contagem bruta do npm incl. CI/espelhos/bots)
 <!-- /automd:npm-downloads -->
 
-[Instalar](#instalação-em-três-passos) · [Configuração](#configuração) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
+[Instalar](#instalação-em-três-passos) · [Configuração](#configuração) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [繁體中文](README-zh-TW.md) · [日本語](README-ja.md) · [한국어](README-ko.md) · [हिन्दी](README-hi.md) · [Español](README-es.md) · **Português** · [Français](README-fr.md) · [Deutsch](README-de.md) · [Русский](README-ru.md)
 
 ```sh
 dsh plugin --profile <name> add dsh-auto-review

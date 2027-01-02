@@ -2,6 +2,6 @@
   "meta": {
     "title": "Auto Review",
     "description": "Second-model AI approval reviewer for DeepSeek Harness: a read-only subagent or local Phocinae decision model returns advisory allow/deny verdicts on sandbox-boundary actions with fail-closed defaults and session-log audit.",
-    "detail": "README-en.md"
+    "detail": "docs/MARKET-en.md"
   }
 }

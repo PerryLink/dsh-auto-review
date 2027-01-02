@@ -18,7 +18,7 @@ Second-model AI approval plugin for DeepSeek Harness: when an action crosses the
 > npm total downloads: **32,917** (2026-08-15 to 2026-12-21, [official API](https://api.npmjs.org/downloads/point/2026-08-15:2026-12-21/dsh-auto-review); raw npm count incl. CI/mirrors/bots)
 <!-- /automd:npm-downloads -->
 
-[English](README-en.md) · [简体中文](README.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md) · [3–5 min Reproducible Demo](https://github.com/PerryLink/dsh-auto-review/blob/main/docs/DEMO.md)
+[简体中文](README.md) · **English** · [繁體中文](README-zh-TW.md) · [日本語](README-ja.md) · [한국어](README-ko.md) · [हिन्दी](README-hi.md) · [Español](README-es.md) · [Português](README-pt.md) · [Français](README-fr.md) · [Deutsch](README-de.md) · [Русский](README-ru.md) · [3–5 min Reproducible Demo](docs/DEMO.md)
 
 ```sh
 dsh plugin --profile web add dsh-auto-review

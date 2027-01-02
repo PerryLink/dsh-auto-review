@@ -18,7 +18,7 @@
 > npm 累计下载量：**32,917**（2026-08-15 至 2026-12-21，[官方 API 核验](https://api.npmjs.org/downloads/point/2026-08-15:2026-12-21/dsh-auto-review)；npm 官方口径，含 CI/镜像/爬虫）
 <!-- /automd:npm-downloads -->
 
-[简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md) · [3–5 分钟可复现 Demo](https://github.com/PerryLink/dsh-auto-review/blob/main/docs/DEMO.md)
+**简体中文** · [English](README-en.md) · [繁體中文](README-zh-TW.md) · [日本語](README-ja.md) · [한국어](README-ko.md) · [हिन्दी](README-hi.md) · [Español](README-es.md) · [Português](README-pt.md) · [Français](README-fr.md) · [Deutsch](README-de.md) · [Русский](README-ru.md) · [3–5 分钟可复现 Demo](docs/DEMO.md)
 
 ```sh
 dsh plugin --profile web add dsh-auto-review
